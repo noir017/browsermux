@@ -219,6 +219,7 @@ cp "$APP_BIN" "$APP_STAGE/ant-chrome"
 cp "$ROOT_DIR/publish/config.init.linux.yaml" "$APP_STAGE/config.yaml"
 cp "$XRAY_SRC" "$APP_STAGE/bin/xray"
 cp "$SINGBOX_SRC" "$APP_STAGE/bin/sing-box"
+cp "$ROOT_DIR/LICENSE" "$APP_STAGE/LICENSE"
 chmod +x "$APP_STAGE/ant-chrome" "$APP_STAGE/bin/xray" "$APP_STAGE/bin/sing-box"
 
 if [[ -f "$CHROME_README_SRC" ]]; then
@@ -251,6 +252,7 @@ cp "$APP_STAGE/ant-chrome" "$INSTALL_ROOT/ant-chrome"
 cp "$APP_STAGE/config.yaml" "$INSTALL_ROOT/config.yaml"
 cp "$APP_STAGE/bin/xray" "$INSTALL_ROOT/bin/xray"
 cp "$APP_STAGE/bin/sing-box" "$INSTALL_ROOT/bin/sing-box"
+cp "$APP_STAGE/LICENSE" "$INSTALL_ROOT/LICENSE"
 if [[ -f "$APP_STAGE/chrome/README.md" ]]; then
   mkdir -p "$INSTALL_ROOT/chrome"
   cp "$APP_STAGE/chrome/README.md" "$INSTALL_ROOT/chrome/README.md"

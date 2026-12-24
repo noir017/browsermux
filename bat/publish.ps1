@@ -553,6 +553,7 @@ function New-WindowsStaging {
         throw "staging 中缺少 ant-chrome.exe"
     }
     Write-Host "✓ 复制 ant-chrome.exe"
+    Copy-Item -LiteralPath (Join-Path $repoRoot "LICENSE") -Destination (Join-Path $stagingDir "LICENSE") -Force
 
     if (-not (Test-Path -LiteralPath $releaseConfig -PathType Leaf)) {
         throw "未找到发布配置模板: publish\config.init.yaml"
