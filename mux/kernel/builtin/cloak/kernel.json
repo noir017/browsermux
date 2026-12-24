@@ -21,7 +21,11 @@
   },
   "version": {
     "dirName": "^chromium-v?(\\d+(?:\\.\\d+)+)(?:-pro)?$",
+    "manifest": true,
     "command": true
+  },
+  "detect": {
+    "dirName": "^cloak|^chromium-v?\\d+(?:\\.\\d+)+(?:-pro)?$"
   },
   "env": [
     "CLOAKBROWSER_"

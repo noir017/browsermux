@@ -11,6 +11,11 @@
 - MCP 支持：新增 MCP（Model Context Protocol）服务，Claude Code、Claude Desktop、Cursor 等 AI 客户端可直接管理实例、执行自动化脚本和查看代理池；支持 HTTP 与 stdio 两种传输，复用本地 API 端口与鉴权设置。
 - MCP 页面操作：基于 Playwright/CDP 的页面工具（导航、快照、点击、填表、截图、抽取、执行 JS、标签页管理、网络与控制台等）；按实例维护常驻会话，空闲 5 分钟自动回收。
 - MCP 转发访问：新增 `mcp.allowed_hosts`，应用放在端口转发之后（容器 relay、`ssh -R`）时可放行对外地址；DNS rebinding 防护保持生效。
-- 内核后端：内核管理新增后端类型，支持 fingerprint-chromium 与 Cloak。未标记的历史内核继续按 fingerprint-chromium 处理。
-- 内核环境变量：内核可配置 `CLOAKBROWSER_` 前缀的环境变量，启动实例时按所选内核注入。
+- 多种内核：支持 fingerprint-chromium、Cloak、Clearcote 和原版 Chromium。每种内核用一份描述文件说明，也可以在 `data/kernels` 里添加自己的，见 `docs/kernels.md`。
+- 内核能力检测：新增内核后自动启动一次，检测能不能加载插件、种子是否生效等。已知不支持静默启动的内核（如 Cloak 146）直接普通启动，不用先失败一次。
+- 内核环境变量：每种内核只接受自己前缀的环境变量，启动实例时注入。
+- 修复：使用 Cloak 时，实例编辑页的「内核能力表」显示未识别，并套用 fingerprint-chromium 的结论。
+- 修复：只装了 Cloak 时，下载插件按写死的 140 版本请求，而不是内核的真实版本。
+- 修复：导入压缩包形式的内核后，类型总是 fingerprint-chromium。
+- 描述文件缺失的内核会明确报错，不再当成 fingerprint-chromium 启动。
 - CDP：新增按实例的入口 `/cdp/<实例名或ID>/`；开启 API 鉴权后，CDP 转发也校验 key。

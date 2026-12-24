@@ -7,7 +7,13 @@ import { refreshCoreCapabilities, useCoreCapabilities, useKernelOptions } from '
 const AUTO_REFRESH_MS = 4000
 const AUTO_REFRESH_TIMES = 3
 
-export function KernelCell({ coreId, kernel }: { coreId: string; kernel?: string }) {
+interface KernelCellProps {
+  name: string
+  coreId: string
+  kernel?: string
+}
+
+export function KernelCell({ name, coreId, kernel }: KernelCellProps) {
   const kernels = useKernelOptions()
   const report = useCoreCapabilities().find(item => item.coreId === coreId)
   const [checking, setChecking] = useState(false)
@@ -47,7 +53,10 @@ export function KernelCell({ coreId, kernel }: { coreId: string; kernel?: string
 
   return (
     <div className="space-y-1">
-      <Badge variant="default">{label}</Badge>
+      <div className="flex flex-wrap items-center gap-2">
+        <span>{name}</span>
+        <Badge variant="default">{label}</Badge>
+      </div>
       <div
         className="text-xs text-[var(--color-text-muted)] leading-5"
         title={results.filter(item => item.detail).map(item => `${item.label}：${item.detail}`).join('\n')}

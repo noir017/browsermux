@@ -40,7 +40,10 @@ These shared skill instructions supplement project-specific rules in this `AGENT
 
 本仓库基于 black-ant/Ant-Browser 独立维护，并持续合并上游，改动时尽量减小冲突面：
 
-- 新功能放新文件、新目录，少改上游已有文件；必须改时只留调用点。
+- 新功能放新文件、新目录，少改上游已有文件；必须改时只留调用点。`scripts/check-upstream-footprint.sh` 限制改动量，确实要增加时加 `--update`。
+- 内核差异只写在 `mux/kernel`（描述文件和检测），不要在别处判断具体是哪种内核；功能是否可用看能力记录。`mux/kernel` 不引用本仓库的其他包。规则见 `docs/kernels.md`。
+- 接管底层函数（读版本、找程序、启动进程），不要给每个调用它们的功能打补丁：上游以后新增的功能也会调用这些函数。
+- 改了内核相关代码，用真实内核跑一遍 `TestRealKernels`（用法写在测试的注释里）。
 - 不改 `ant-chrome`（Go 模块名、程序名）、数据目录名 `Ant Browser` / `ant-browser`、`X-Ant-Api-Key` 和 `ant_*` 工具名，它们是标识，不是展示名。展示名一律用 BrowserMux。
 - 数据库迁移写在 `backend/internal/database/migrations_mux.go`，编号从 10001 起；`sqlite.go` 里的迁移只随上游合并变化。
 - 自己的改动记在 `CHANGELOG.browsermux.md`，不动 `CHANGELOG.md`。

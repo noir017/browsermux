@@ -8,14 +8,15 @@ BrowserMux 是基于 [Ant Browser](https://github.com/black-ant/Ant-Browser) 的
 
 | 功能 | 说明 |
 | --- | --- |
-| 多内核后端 | 每个实例可选 `fingerprint-chromium` 或 [CloakBrowser](https://github.com/CloakHQ/CloakBrowser)，可执行文件、版本号和指纹参数按后端处理 |
+| 多种内核 | 每个实例可选 `fingerprint-chromium`、[Cloak](https://github.com/CloakHQ/CloakBrowser)、[Clearcote](https://github.com/clearcotelabs/clearcote-browser) 或原版 Chromium、Chrome；加一份描述文件就能接入别的内核，见 [docs/kernels.md](docs/kernels.md) |
+| 内核能力检测 | 新内核会自动检测支持哪些功能，不支持的提前回退或说明原因 |
 | MCP 服务 | Claude Code、Cursor 等 AI 客户端可直接管理实例、操作页面、运行脚本，见 [docs/mcp-server.md](docs/mcp-server.md) |
 | 按实例的 CDP 入口 | `/cdp/<实例名或ID>/`，多个客户端同时用不会互相抢；实例没运行会自动拉起 |
 | CDP 鉴权 | 开启 API Key 后，CDP 转发和 WebSocket 也校验 key |
 
 其余功能（代理池、虚拟分组、备份、自动化脚本等）来自 Ant Browser 并持续同步，用法见[原项目说明](https://github.com/black-ant/Ant-Browser#readme)。本项目自己的改动记在 [CHANGELOG.browsermux.md](CHANGELOG.browsermux.md)。
 
-计划中：可在普通浏览器里打开的管理页；更多内核后端。
+计划中：可在普通浏览器里打开的管理页；Firefox 系内核。
 
 ## 使用
 
@@ -34,19 +35,19 @@ Windows 和 macOS 见 [bat/README.md](bat/README.md) 与 [publish/mac/README.md]
 
 ### 准备内核
 
-项目不附带浏览器内核，需要自己下载，再到「内核管理」里登记并选对后端。
+项目不附带浏览器内核，需要自己下载，再到「内核管理」里添加。内核类型会按目录名识别，认不出时手动选一下。
 
-| 后端 | 目录要求 | 版本号来源 |
+| 内核 | 改指纹 | 目录要求 |
 | --- | --- | --- |
-| `fingerprint-chromium` | 目录下有 `chrome` 或 `chrome.exe` | `manifest.json` 或 `*.manifest` |
-| `Cloak` | 目录下有 `chromium-<版本>/` 子目录 | 子目录名 |
+| fingerprint-chromium | 能 | 目录下有 `chrome` 或 `chrome.exe` |
+| Cloak | 能 | 目录下有浏览器程序，或 `chromium-<版本>/` 子目录 |
+| Clearcote | 能 | 目录下有浏览器程序，目录名以 `clearcote` 开头 |
+| 通用 Chromium | 不能 | Chromium、Chrome、Edge、Brave 的安装目录 |
 
-使用 Cloak 要注意：
+不同内核支持的指纹参数不同，以实例编辑页的「内核能力表」为准。使用 Cloak 要注意：
 
 - 它的二进制不开源，许可证禁止再分发，请从官方渠道下载。
-- 需要 license 时，在内核的「环境变量」里填 `CLOAKBROWSER_LICENSE_KEY=...`。只接受 `CLOAKBROWSER_` 开头的变量。
-- 指纹参数和 fingerprint-chromium 不同，有些结论相反，以实例编辑页的指纹能力矩阵为准。
-- Cloak 146 不支持静默启动，脚本会自动改用普通方式启动。
+- 需要 license 时，在内核的「环境变量」里填 `CLOAKBROWSER_LICENSE_KEY=...`。
 
 ## 从 Ant Browser 迁移
 

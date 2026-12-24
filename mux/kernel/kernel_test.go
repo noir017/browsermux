@@ -178,6 +178,30 @@ func TestFindExecutableLayouts(t *testing.T) {
 	}
 }
 
+func TestDetectByDirectoryName(t *testing.T) {
+	registry := NewRegistry()
+	root := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(root, "cache", "chromium-146.0.7680.177.5"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for name, want := range map[string]string{
+		"cloakbrowser-linux-x64": "cloak", "cache": "cloak", "chromium-146.0.7680.177.5-pro": "cloak",
+		"clearcote-151.0.7922.108-linux-arm64": "clearcote", "chrome-150": "", "chromium-150": "", "": "",
+	} {
+		dir := ""
+		if name != "" {
+			dir = filepath.Join(root, name)
+		}
+		got := ""
+		if spec, ok := registry.Detect(dir); ok {
+			got = spec.ID
+		}
+		if got != want {
+			t.Errorf("Detect(%q) = %q，应为 %q", name, got, want)
+		}
+	}
+}
+
 func TestVersionSources(t *testing.T) {
 	spec := mustGet(t, "clearcote")
 	named := filepath.Join(t.TempDir(), "clearcote-151.0.7922.108-linux-arm64")

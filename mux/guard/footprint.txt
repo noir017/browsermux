@@ -46,7 +46,7 @@
 2 frontend/src/config/links.ts
 44 frontend/src/config/profile.config.ts
 4 frontend/src/config/projectBase.config.ts
-14 frontend/src/modules/browser/pages/CoreManagementPage.tsx
+15 frontend/src/modules/browser/pages/CoreManagementPage.tsx
 5 frontend/src/modules/browser/pages/coreManagement.types.ts
 2 frontend/src/modules/browser/pages/coreManagement/CoreEditModal.tsx
 4 frontend/src/modules/browser/pages/launchApiDocs/LaunchDocsFlowPage.tsx
