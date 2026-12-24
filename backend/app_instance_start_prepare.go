@@ -204,12 +204,9 @@ func (a *App) prepareBrowserStartPlan(input browserStartInput, profile *BrowserP
 	}
 	extensionWarning := ""
 
-	resolvedCore, _ := a.browserMgr.ResolveProfileCore(profile)
-
 	return &browserStartPlan{
 		profile:              profile,
 		chromeBinaryPath:     chromeBinaryPath,
-		processEnv:           buildBrowserProcessEnv(resolvedCore, input.ProfileID),
 		userDataDir:          userDataDir,
 		args:                 instanceArgs,
 		deferredStartTargets: deferredStartTargets,

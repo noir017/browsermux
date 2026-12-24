@@ -1,7 +1,6 @@
 package browser
 
 import (
-	"ant-chrome/backend/internal/config"
 	"ant-chrome/backend/internal/logger"
 	"fmt"
 	"strings"
@@ -36,8 +35,10 @@ func (m *Manager) SaveCore(input CoreInput) error {
 	coreId := strings.TrimSpace(input.CoreId)
 	coreName := strings.TrimSpace(input.CoreName)
 	corePath := strings.TrimSpace(input.CorePath)
-	coreBackend := config.NormalizeCoreBackend(input.CoreBackend)
-	coreEnv := normalizeCoreEnvEntries(input.CoreEnv)
+	coreBackend, coreEnv, err := m.muxCoreSettings(input)
+	if err != nil {
+		return err
+	}
 
 	if coreName == "" {
 		return fmt.Errorf("内核名称不能为空")
@@ -70,6 +71,9 @@ func (m *Manager) SaveCore(input CoreInput) error {
 		// 同步内存
 		m.syncCoresFromDAO()
 		log.Info("内核配置保存", logger.F("core_id", coreId), logger.F("core_name", coreName), logger.F("core_backend", coreBackend))
+		if m.OnCoreSaved != nil {
+			m.OnCoreSaved(core)
+		}
 		return nil
 	}
 

@@ -24,6 +24,7 @@ const (
 
 // App 应用结构体
 type App struct {
+	mux                         muxState // BrowserMux 自己的状态，见 mux_state.go
 	ctx                         context.Context
 	config                      *config.Config
 	db                          *database.DB

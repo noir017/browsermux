@@ -117,7 +117,6 @@ type CoreExtendedInfo struct {
 	CoreId        string `json:"coreId"`
 	ChromeVersion string `json:"chromeVersion"`
 	InstanceCount int    `json:"instanceCount"`
-	CoreBackend   string `json:"coreBackend"`
 }
 
 // Group 实例分组
@@ -176,6 +175,8 @@ type Manager struct {
 	EventEmitter                           RuntimeEventEmitter
 	ProfileRuntimeDetector                 ProfileRuntimeDetector
 	CoreDownloadHTTPClientFactory          CoreDownloadHTTPClientFactory
+	// OnCoreSaved 在内核保存成功后调用，用来检测新内核的能力。
+	OnCoreSaved func(core Core)
 
 	// DAO 层（注入后使用 SQLite 存储，未注入时降级到 config.yaml）
 	ProfileDAO                      ProfileDAO

@@ -1,3 +1,5 @@
+import type { KernelForm } from '../../../mux/kernels'
+
 export interface CoreDisplayInfo {
   coreId: string
   coreName: string
@@ -7,7 +9,7 @@ export interface CoreDisplayInfo {
   pathMessage: string
   chromeVersion: string
   instanceCount: number
-  coreBackend: string
+  coreBackend?: string
 }
 
 export interface CoreSettingsForm {
@@ -22,11 +24,9 @@ export interface CoreSettingsForm {
   bridgeCustomDns: string
 }
 
-export interface CoreEditForm {
+export interface CoreEditForm extends KernelForm {
   coreName: string
   corePath: string
-  coreBackend: string
-  coreEnv: string
 }
 
 export interface CoreDownloadForm {

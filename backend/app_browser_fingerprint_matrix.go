@@ -1,7 +1,6 @@
 package backend
 
 import (
-	"ant-chrome/backend/internal/config"
 	"fmt"
 	"runtime"
 	"strconv"
@@ -15,7 +14,6 @@ type BrowserFingerprintCapabilityReport struct {
 	ProfileId     string                            `json:"profileId"`
 	CoreId        string                            `json:"coreId"`
 	CoreName      string                            `json:"coreName"`
-	CoreBackend   string                            `json:"coreBackend"`
 	ChromeVersion string                            `json:"chromeVersion"`
 	ChromeMajor   int                               `json:"chromeMajor"`
 	VersionStatus string                            `json:"versionStatus"`
@@ -134,32 +132,21 @@ func (a *App) buildBrowserFingerprintCapabilityReport(profileId string, coreId s
 	if a != nil && a.browserMgr != nil {
 		core, coreFound = a.resolveBrowserCoreForFingerprintReport(coreId)
 	}
+	if report, handled := a.muxFingerprintReport(profileId, core, coreFound, fingerprintArgs); handled {
+		return report
+	}
 
-	coreBackend := config.NormalizeCoreBackend(core.CoreBackend)
 	chromeVersion := ""
 	if coreFound {
-		chromeVersion = a.browserMgr.GetCoreVersion(core.CorePath, coreBackend)
+		chromeVersion = a.browserMgr.GetChromeVersion(core.CorePath)
 	}
 
-	var plan browserFingerprintLaunchPlan
-	versionStatus := fingerprintVersionStatus(chromeVersion)
-	if coreBackend == config.CoreBackendCloak {
-		plan = buildCloakFingerprintLaunchPlan(profileId, fingerprintArgs, chromeVersion)
-		// Chrome 144 门槛是 fingerprint-chromium 的实测结论，对 Cloak 没有意义，
-		// 这里只区分"版本已识别 / 未识别"。
-		versionStatus = "cloak"
-		if parseChromeMajor(chromeVersion) <= 0 {
-			versionStatus = "unknown"
-		}
-	} else {
-		plan = buildBrowserFingerprintLaunchPlan(profileId, fingerprintArgs, chromeVersion)
-	}
+	plan := buildBrowserFingerprintLaunchPlan(profileId, fingerprintArgs, chromeVersion)
 	report := BrowserFingerprintCapabilityReport{
 		ProfileId:     profileId,
-		CoreBackend:   coreBackend,
 		ChromeVersion: chromeVersion,
 		ChromeMajor:   parseChromeMajor(chromeVersion),
-		VersionStatus: versionStatus,
+		VersionStatus: fingerprintVersionStatus(chromeVersion),
 		RawArgs:       normalizeNonEmptyStrings(fingerprintArgs),
 		LaunchArgs:    append([]string{}, plan.launchArgs...),
 		Rows:          append([]BrowserFingerprintCapabilityRow{}, plan.rows...),

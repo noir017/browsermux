@@ -261,7 +261,7 @@ func (a *App) buildFingerprintCheckPageContextForExpectedArgs(profileId string, 
 }
 
 func (a *App) buildFingerprintCheckPageContextForExpectedArgsAndProfile(profileId string, expectedArgs []string, profile *BrowserProfile) ([]byte, error) {
-	expected := buildBrowserFingerprintExpectedForBackend(expectedArgs, a.profileCoreBackend(profile))
+	expected := a.muxFingerprintExpected(profile, expectedArgs)
 	data, err := json.MarshalIndent(fingerprintCheckPageContext{
 		ProfileId:  profileId,
 		Expected:   expected,

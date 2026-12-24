@@ -134,6 +134,10 @@ export function BrowserClearCookies(arg1:string):Promise<void>;
 
 export function BrowserCoreBackendOptions():Promise<Array<backend.BrowserCoreBackendOption>>;
 
+export function BrowserCoreCapabilityList():Promise<Array<backend.BrowserCoreCapabilities>>;
+
+export function BrowserCoreCheck(arg1:string):Promise<backend.BrowserCoreCapabilities>;
+
 export function BrowserCoreDelete(arg1:string):Promise<void>;
 
 export function BrowserCoreDownload(arg1:string,arg2:string,arg3:string):Promise<void>;
@@ -204,7 +208,11 @@ export function BrowserInstanceStart(arg1:string):Promise<browser.Profile>;
 
 export function BrowserInstanceStartByCode(arg1:string):Promise<browser.Profile>;
 
+export function BrowserInstanceStartByCodeSilent(arg1:string):Promise<browser.Profile>;
+
 export function BrowserInstanceStartDirect(arg1:string):Promise<browser.Profile>;
+
+export function BrowserInstanceStartSilent(arg1:string):Promise<browser.Profile>;
 
 export function BrowserInstanceStartWithParams(arg1:string,arg2:Array<string>,arg3:Array<string>,arg4:boolean):Promise<browser.Profile>;
 
