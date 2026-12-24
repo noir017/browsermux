@@ -10,6 +10,7 @@
 1 backend/app_instance_start_prepare.go
 4 backend/app_instance_start_silent.go
 5 backend/app_launch_server_settings.go
+1 backend/app_runtime_events.go
 8 backend/app_startup.go
 8 backend/app_update.go
 8 backend/app_utils.go
@@ -33,7 +34,7 @@
 7 backend/internal/browser/profile_store.go
 2 backend/internal/browser/profile_update.go
 12 backend/internal/browser/types.go
-9 backend/internal/config/config.go
+10 backend/internal/config/config.go
 19 backend/internal/config/config_defaults.go
 7 backend/internal/database/schema_reconcile.go
 32 backend/internal/database/sqlite.go
@@ -55,7 +56,7 @@
 40 frontend/src/modules/browser/pages/launchApiDocs/structuredApiDocs.runtimeEndpoints.ts
 1 frontend/src/modules/browser/pages/launchApiDocs/structuredApiDocs.types.ts
 4 frontend/src/modules/browser/types.ts
-34 frontend/src/modules/settings/SettingsPage.tsx
+36 frontend/src/modules/settings/SettingsPage.tsx
 54 frontend/src/modules/settings/api.ts
 2 frontend/src/modules/settings/types.ts
-7 main.go
+9 main.go

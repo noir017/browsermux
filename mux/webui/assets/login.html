@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>登录 - BrowserMux</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #f6f8fa; color: #1e293b; font: 15px/1.6 system-ui, "PingFang SC", "Microsoft YaHei", sans-serif; }
+  form { width: min(360px, calc(100vw - 32px)); padding: 28px; background: #fff; border: 1px solid #e2e8f0; border-radius: 16px; }
+  h1 { margin: 0 0 20px; font-size: 20px; }
+  label { display: block; margin-bottom: 6px; font-size: 13px; color: #475569; }
+  input, button { width: 100%; height: 40px; border-radius: 10px; font: inherit; }
+  input { padding: 0 12px; border: 1px solid #cbd5e1; background: #fff; color: inherit; }
+  input:focus { outline: 2px solid #1e293b; outline-offset: 1px; }
+  button { margin-top: 16px; border: 0; background: #1e293b; color: #fff; cursor: pointer; }
+  button:disabled { opacity: .6; cursor: default; }
+  p { min-height: 24px; margin: 12px 0 0; font-size: 13px; color: #dc2626; }
+  @media (prefers-color-scheme: dark) {
+    body { background: #0f172a; color: #e2e8f0; } form { background: #1e293b; border-color: #334155; }
+    label { color: #94a3b8; } input { background: #0f172a; border-color: #475569; } button { background: #e2e8f0; color: #0f172a; }
+    input:focus { outline-color: #e2e8f0; } p { color: #f87171; }
+  }
+</style>
+</head>
+<body>
+<form>
+  <h1>BrowserMux</h1>
+  <label for="password">密码</label>
+  <input id="password" type="password" autocomplete="current-password" required autofocus>
+  <button>登录</button>
+  <p role="alert"></p>
+</form>
+<script>
+  const form = document.querySelector('form'), button = form.querySelector('button'), hint = form.querySelector('p');
+  form.addEventListener('submit', async event => {
+    event.preventDefault();
+    button.disabled = true;
+    hint.textContent = '';
+    try {
+      const response = await fetch('/__mux/login', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ password: form.password.value }),
+      });
+      const body = await response.json();
+      if (response.ok) return location.replace('/');
+      hint.textContent = body.error;
+      form.password.select();
+    } catch {
+      hint.textContent = '连接失败，请稍后再试';
+    } finally {
+      button.disabled = false;
+    }
+  });
+</script>
+</body>
+</html>

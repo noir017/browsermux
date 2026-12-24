@@ -24,6 +24,7 @@ import {
 import type { AutomationNodeSource, AutomationRuntimeCheck, AutomationState, AutomationSystemNodeProbe, MCPServerSettings } from './api'
 import { AutomationSettingsCard } from './components/AutomationSettingsCard'
 import { MCPSettingsCard } from './components/MCPSettingsCard'
+import { WebSettingsCard } from '../../mux/web/WebSettingsCard'
 import { useSettingsProgressEffects } from './hooks/useSettingsProgressEffects'
 import { SettingsAdvancedCard, SettingsBasicFeatureCards } from './components/SettingsGeneralCards'
 import { defaultSettings } from './types'
@@ -360,6 +361,7 @@ export function SettingsPage() {
         mcpSaving={mcpSaving}
         onEnabledChange={(enabled) => { void handleMCPEnabledChange(enabled) }}
       />
+      <WebSettingsCard />
       <SettingsAdvancedCard settings={settings} onChange={handleChange} />
     </div>
   )

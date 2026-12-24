@@ -10,13 +10,14 @@ BrowserMux 是基于 [Ant Browser](https://github.com/black-ant/Ant-Browser) 的
 | --- | --- |
 | 多种内核 | 每个实例可选 `fingerprint-chromium`、[Cloak](https://github.com/CloakHQ/CloakBrowser)、[Clearcote](https://github.com/clearcotelabs/clearcote-browser) 或原版 Chromium、Chrome；加一份描述文件就能接入别的内核，见 [docs/kernels.md](docs/kernels.md) |
 | 内核能力检测 | 新内核会自动检测支持哪些功能，不支持的提前回退或说明原因 |
+| 网页管理页 | 在普通浏览器里使用全部功能，另有不需要桌面环境的服务端版，见 [docs/web-ui.md](docs/web-ui.md) |
 | MCP 服务 | Claude Code、Cursor 等 AI 客户端可直接管理实例、操作页面、运行脚本，见 [docs/mcp-server.md](docs/mcp-server.md) |
 | 按实例的 CDP 入口 | `/cdp/<实例名或ID>/`，多个客户端同时用不会互相抢；实例没运行会自动拉起 |
 | CDP 鉴权 | 开启 API Key 后，CDP 转发和 WebSocket 也校验 key |
 
 其余功能（代理池、虚拟分组、备份、自动化脚本等）来自 Ant Browser 并持续同步，用法见[原项目说明](https://github.com/black-ant/Ant-Browser#readme)。本项目自己的改动记在 [CHANGELOG.browsermux.md](CHANGELOG.browsermux.md)。
 
-计划中：可在普通浏览器里打开的管理页；Firefox 系内核。
+计划中：Firefox 系内核。
 
 ## 使用
 

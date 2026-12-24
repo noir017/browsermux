@@ -1874,6 +1874,24 @@ export namespace backend {
 	        this.missing = source["missing"];
 	    }
 	}
+	export class WebUISettings {
+	    enabled: boolean;
+	    listen: string;
+	    hasPassword: boolean;
+	    locked: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new WebUISettings(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.enabled = source["enabled"];
+	        this.listen = source["listen"];
+	        this.hasPassword = source["hasPassword"];
+	        this.locked = source["locked"];
+	    }
+	}
 
 }
 

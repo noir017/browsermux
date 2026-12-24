@@ -169,6 +169,10 @@ func (a *App) muxCheckNewCore(core BrowserCore) {
 
 func muxCapabilitiesOf(core BrowserCore, report kernel.Report) BrowserCoreCapabilities {
 	result := BrowserCoreCapabilities{CoreId: core.CoreId, Kernel: core.CoreBackend, Version: report.Version, Checked: !report.CheckedAt.IsZero()}
+	// 识别不出版本号时，记录用的是文件特征，显示时换成浏览器自己报告的版本。
+	if _, version, ok := strings.Cut(report.Browser, "/"); ok && kernel.IsFileIdentity(report.Version) {
+		result.Version = version
+	}
 	if result.Checked {
 		result.CheckedAt = report.CheckedAt.Format(time.RFC3339)
 	}

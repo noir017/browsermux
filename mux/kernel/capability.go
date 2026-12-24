@@ -78,8 +78,10 @@ type Result struct {
 
 // Report 是某个内核版本的检测结果。
 type Report struct {
-	Kernel    string                `json:"kernel"`
-	Version   string                `json:"version"`
+	Kernel  string `json:"kernel"`
+	Version string `json:"version"`
+	// Browser 是浏览器自己报告的版本，例如 Chrome/151.0.7922.108。
+	Browser   string                `json:"browser,omitempty"`
 	CheckedAt time.Time             `json:"checkedAt"`
 	Results   map[Capability]Result `json:"results"`
 }

@@ -412,6 +412,8 @@ export function GetProxyCheckSettings():Promise<config.ProxyCheckConfig>;
 
 export function GetRunningInstances():Promise<Array<browser.Profile>>;
 
+export function GetWebUISettings():Promise<backend.WebUISettings>;
+
 export function InstallAutomationRuntime():Promise<Record<string, any>>;
 
 export function ListGroups():Promise<Array<browser.GroupWithCount>>;
@@ -457,6 +459,8 @@ export function SaveLaunchServerSettings(arg1:number):Promise<Record<string, any
 export function SaveMCPSettings(arg1:boolean):Promise<Record<string, any>>;
 
 export function SaveProxyCheckSettings(arg1:config.ProxyCheckConfig):Promise<void>;
+
+export function SaveWebUISettings(arg1:boolean,arg2:string,arg3:string):Promise<backend.WebUISettings>;
 
 export function SetLogLevel(arg1:string):Promise<void>;
 

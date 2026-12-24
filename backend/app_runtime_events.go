@@ -141,6 +141,7 @@ func (a *App) emitRuntimeEventWithContext(ctx context.Context, eventName string,
 	if a.runtimeStopped {
 		return
 	}
+	a.mux.publishEvent(eventName, optionalData)
 	if ctx == nil {
 		ctx = a.ctx
 	}

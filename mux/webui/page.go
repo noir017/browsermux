@@ -1,0 +1,331 @@
+package webui
+
+import (
+	"errors"
+	"fmt"
+	"net/http"
+	"slices"
+	"sync"
+	"time"
+
+	"github.com/gorilla/websocket"
+)
+
+const (
+	pageHeader     = "X-Mux-Page"
+	eventBacklog   = 256
+	sendQueue      = 512
+	pingInterval   = 25 * time.Second
+	readTimeout    = 70 * time.Second
+	dialogTimeout  = 15 * time.Minute
+	reconnectGrace = 20 * time.Second
+)
+
+type event struct {
+	Seq  uint64 `json:"seq"`
+	Name string `json:"name"`
+	Data []any  `json:"data"`
+}
+
+// page 是浏览器里打开的一个页面。短暂断线时保留它，重连后继续使用。
+type page struct {
+	id string
+
+	mu       sync.Mutex
+	out      chan any
+	names    map[string]bool
+	dialogs  map[string]pendingDialog
+	offline  *time.Timer
+	released bool
+}
+
+type pendingDialog struct {
+	dialog Dialog
+	reply  chan DialogResult
+}
+
+type pageTable struct {
+	mu     sync.Mutex
+	pages  map[string]*page
+	seq    uint64
+	recent []event
+}
+
+func (t *pageTable) get(id string) *page {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.pages[id]
+}
+
+// publish 把后端事件发给订阅了它的页面，并保留最近一段，供断线重连后补发。
+func (t *pageTable) publish(name string, data []any) {
+	if data == nil {
+		data = []any{}
+	}
+	t.mu.Lock()
+	t.seq++
+	item := event{t.seq, name, data}
+	t.recent = append(t.recent, item)
+	if len(t.recent) > eventBacklog {
+		t.recent = slices.Clone(t.recent[len(t.recent)-eventBacklog:])
+	}
+	pages := make([]*page, 0, len(t.pages))
+	for _, p := range t.pages {
+		pages = append(pages, p)
+	}
+	t.mu.Unlock()
+	for _, p := range pages {
+		p.sendEvent(item)
+	}
+}
+
+// attach 登记一个新连接。同一页面重连时替换旧连接。
+func (t *pageTable) attach(id string) (*page, chan any) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	p := t.pages[id]
+	if p == nil {
+		p = &page{id: id, names: map[string]bool{}, dialogs: map[string]pendingDialog{}}
+		t.pages[id] = p
+	}
+	out := make(chan any, sendQueue)
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.offline != nil {
+		p.offline.Stop()
+		p.offline = nil
+	}
+	if p.out != nil {
+		close(p.out)
+	}
+	p.out = out
+	return p, out
+}
+
+// detach 在连接断开后等一小段时间再丢弃页面。丢弃时取消它没处理完的对话框，否则后端会一直等着。
+func (t *pageTable) detach(p *page, out chan any) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.out != nil && p.out != out {
+		return // 已经被新连接替换
+	}
+	if p.out != nil {
+		close(p.out)
+		p.out = nil
+	}
+	p.offline = time.AfterFunc(reconnectGrace, func() { t.drop(p) })
+}
+
+func (t *pageTable) drop(p *page) {
+	t.mu.Lock()
+	p.mu.Lock()
+	if p.out != nil {
+		p.mu.Unlock()
+		t.mu.Unlock()
+		return
+	}
+	p.released = true
+	delete(t.pages, p.id)
+	dialogs := p.dialogs
+	p.dialogs = map[string]pendingDialog{}
+	p.mu.Unlock()
+	t.mu.Unlock()
+	for _, pending := range dialogs {
+		pending.reply <- DialogResult{}
+	}
+}
+
+// subscribe 更新页面关心的事件。after 大于 0 表示断线重连，补发这之后错过的事件。
+func (t *pageTable) subscribe(p *page, names []string, after uint64) {
+	t.mu.Lock()
+	missed := make([]event, 0)
+	for _, item := range t.recent {
+		if after > 0 && item.Seq > after {
+			missed = append(missed, item)
+		}
+	}
+	seq := t.seq
+	p.mu.Lock()
+	p.names = map[string]bool{}
+	for _, name := range names {
+		p.names[name] = true
+	}
+	for _, item := range missed {
+		if p.names[item.Name] {
+			p.sendLocked(eventMessage(item))
+		}
+	}
+	p.sendLocked(map[string]any{"type": "subscribed", "seq": seq})
+	// 断线期间弹出的、还没处理完的对话框重新显示一次，页面会按 id 去重。
+	for _, pending := range p.dialogs {
+		p.sendLocked(map[string]any{"type": "dialog", "dialog": pending.dialog})
+	}
+	p.mu.Unlock()
+	t.mu.Unlock()
+}
+
+func eventMessage(item event) map[string]any {
+	return map[string]any{"type": "event", "seq": item.Seq, "name": item.Name, "data": item.Data}
+}
+
+func (p *page) sendEvent(item event) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.names[item.Name] {
+		p.sendLocked(eventMessage(item))
+	}
+}
+
+func (p *page) send(message any) bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.sendLocked(message)
+}
+
+// sendLocked 不会阻塞：页面收得太慢时断开它，重连后会补发事件，不能拖住后端。
+func (p *page) sendLocked(message any) bool {
+	if p.out == nil {
+		return false
+	}
+	select {
+	case p.out <- message:
+		return true
+	default:
+		close(p.out)
+		p.out = nil
+		return false
+	}
+}
+
+// Dialog 是要在网页上显示的对话框。
+type Dialog struct {
+	ID       string         `json:"id"`
+	Kind     string         `json:"kind"` // open-file、open-dir、message
+	Title    string         `json:"title"`
+	Message  string         `json:"message,omitempty"`
+	Default  string         `json:"default,omitempty"`
+	Filters  []DialogFilter `json:"filters,omitempty"`
+	Multiple bool           `json:"multiple,omitempty"`
+	Buttons  []string       `json:"buttons,omitempty"`
+}
+
+type DialogFilter struct {
+	Name    string `json:"name"`
+	Pattern string `json:"pattern"`
+}
+
+// DialogResult 是用户的选择，OK 为 false 表示取消。
+type DialogResult struct {
+	OK    bool   `json:"ok"`
+	Value string `json:"value"`
+}
+
+var errPageGone = errors.New("网页已经关闭")
+
+func (p *page) ask(dialog Dialog) (DialogResult, error) {
+	reply := make(chan DialogResult, 1)
+	p.mu.Lock()
+	if p.released {
+		p.mu.Unlock()
+		return DialogResult{}, errPageGone
+	}
+	p.dialogs[dialog.ID] = pendingDialog{dialog, reply}
+	// 发送失败说明正在重连，重连后会重新显示没处理完的对话框。
+	p.sendLocked(map[string]any{"type": "dialog", "dialog": dialog})
+	p.mu.Unlock()
+	defer func() {
+		p.mu.Lock()
+		delete(p.dialogs, dialog.ID)
+		p.mu.Unlock()
+	}()
+	select {
+	case result := <-reply:
+		return result, nil
+	case <-time.After(dialogTimeout):
+		p.send(map[string]any{"type": "dialog-closed", "id": dialog.ID})
+		return DialogResult{}, fmt.Errorf("等待选择超过 %d 分钟，已取消", int(dialogTimeout.Minutes()))
+	}
+}
+
+func (p *page) answer(id string, result DialogResult) {
+	p.mu.Lock()
+	pending, ok := p.dialogs[id]
+	delete(p.dialogs, id)
+	p.mu.Unlock()
+	if ok {
+		pending.reply <- result
+	}
+}
+
+func (p *page) waiting(id string) bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	_, ok := p.dialogs[id]
+	return ok
+}
+
+// upgrader 使用默认的来源检查：Origin 必须和访问地址一致。
+var upgrader = websocket.Upgrader{HandshakeTimeout: 10 * time.Second}
+
+func (s *Server) handleSocket(w http.ResponseWriter, r *http.Request) {
+	id := r.URL.Query().Get("page")
+	if len(id) < 16 || len(id) > 64 {
+		http.Error(w, "页面标识无效", http.StatusBadRequest)
+		return
+	}
+	conn, err := upgrader.Upgrade(w, r, nil)
+	if err != nil {
+		return
+	}
+	defer conn.Close()
+	p, out := s.pages.attach(id)
+	defer s.pages.detach(p, out)
+
+	go func() {
+		ping := time.NewTicker(pingInterval)
+		defer ping.Stop()
+		defer conn.Close()
+		for {
+			_ = conn.SetWriteDeadline(time.Now().Add(15 * time.Second))
+			select {
+			case message, open := <-out:
+				if !open {
+					return
+				}
+				_ = conn.SetWriteDeadline(time.Now().Add(15 * time.Second))
+				if conn.WriteJSON(message) != nil {
+					return
+				}
+			case <-ping.C:
+				// 密码改了或会话过期后，断开还开着的页面。
+				if !s.auth.valid(r) || conn.WriteMessage(websocket.PingMessage, nil) != nil {
+					return
+				}
+			}
+		}
+	}()
+
+	conn.SetReadLimit(1 << 20)
+	extend := func(string) error { return conn.SetReadDeadline(time.Now().Add(readTimeout)) }
+	_ = extend("")
+	conn.SetPongHandler(extend)
+	for {
+		var message struct {
+			Type   string       `json:"type"`
+			Names  []string     `json:"names"`
+			After  uint64       `json:"after"`
+			ID     string       `json:"id"`
+			Result DialogResult `json:"result"`
+		}
+		if conn.ReadJSON(&message) != nil {
+			return
+		}
+		_ = extend("")
+		switch message.Type {
+		case "subscribe":
+			s.pages.subscribe(p, message.Names, message.After)
+		case "dialog-result":
+			p.answer(message.ID, message.Result)
+		}
+	}
+}

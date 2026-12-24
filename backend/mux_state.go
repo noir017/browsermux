@@ -12,4 +12,18 @@ type muxState struct {
 	capabilities *kernel.Store
 	// checkMu 保证同一时间只检测一个内核，避免批量导入时同时拉起很多浏览器。
 	checkMu sync.Mutex
+
+	// events 和 web 在启动前由 AttachWeb 设置，之后不再改变。
+	events func(name string, data []any)
+	web    WebHost
+	webMu  sync.Mutex
+	// webListen 不为空表示网页管理页由启动参数开启，这时不能在设置页里关掉或改地址，
+	// 否则没有桌面窗口的版本会把用户锁在外面。
+	webListen string
+}
+
+func (s *muxState) publishEvent(name string, data []any) {
+	if s.events != nil {
+		s.events(name, data)
+	}
 }

@@ -806,6 +806,10 @@ export function GetRunningInstances() {
   return window['go']['main']['App']['GetRunningInstances']();
 }
 
+export function GetWebUISettings() {
+  return window['go']['main']['App']['GetWebUISettings']();
+}
+
 export function InstallAutomationRuntime() {
   return window['go']['main']['App']['InstallAutomationRuntime']();
 }
@@ -896,6 +900,10 @@ export function SaveMCPSettings(arg1) {
 
 export function SaveProxyCheckSettings(arg1) {
   return window['go']['main']['App']['SaveProxyCheckSettings'](arg1);
+}
+
+export function SaveWebUISettings(arg1, arg2, arg3) {
+  return window['go']['main']['App']['SaveWebUISettings'](arg1, arg2, arg3);
 }
 
 export function SetLogLevel(arg1) {

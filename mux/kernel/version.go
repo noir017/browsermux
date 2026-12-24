@@ -107,5 +107,10 @@ func FileIdentity(exe string) string {
 	if err != nil {
 		return ""
 	}
-	return fmt.Sprintf("file-%d-%d", info.Size(), info.ModTime().Unix())
+	return fmt.Sprintf(fileIdentityPrefix+"%d-%d", info.Size(), info.ModTime().Unix())
 }
+
+const fileIdentityPrefix = "file-"
+
+// IsFileIdentity 表示这不是真正的版本号，而是 FileIdentity 的结果。
+func IsFileIdentity(version string) bool { return strings.HasPrefix(version, fileIdentityPrefix) }

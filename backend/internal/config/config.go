@@ -107,6 +107,7 @@ type Config struct {
 	ProxySourceRefresh ProxySourceRefreshConfig `yaml:"proxy_source_refresh,omitempty"`
 	LaunchServer       LaunchServerConfig       `yaml:"launch_server"`
 	MCP                MCPConfig                `yaml:"mcp"`
+	WebUI              WebUIConfig              `yaml:"web_ui,omitempty"`
 	Automation         AutomationConfig         `yaml:"automation"`
 	Backup             BackupConfig             `yaml:"backup"`
 	Update             UpdateConfig             `yaml:"update,omitempty"`

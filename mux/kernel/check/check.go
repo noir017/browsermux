@@ -13,6 +13,8 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	goruntime "runtime"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -79,6 +81,7 @@ func Run(ctx context.Context, options Options) (kernel.Report, error) {
 	}
 	checker.seedResult(first, other, otherErr)
 	checker.packExtension()
+	report.Browser = product
 	if report.Version == "" {
 		_, report.Version, _ = strings.Cut(product, "/")
 	}
@@ -118,6 +121,21 @@ type session struct {
 }
 
 func (c *checker) launch(name string, extra ...string) (*session, error) {
+	s, err := c.start(name, extra...)
+	if errors.Is(err, errExitedEarly) && goruntime.GOOS == "linux" && !slices.Contains(c.options.ExtraArgs, noSandbox) {
+		// 有些容器不允许使用沙箱，浏览器会直接退出。检测只打开本机的空白页，可以不用沙箱再试一次。
+		if retried, retryErr := c.start(name, append(extra, noSandbox)...); retryErr == nil {
+			return retried, nil
+		}
+	}
+	return s, err
+}
+
+const noSandbox = "--no-sandbox"
+
+var errExitedEarly = errors.New("内核启动后立即退出")
+
+func (c *checker) start(name string, extra ...string) (*session, error) {
 	port, err := freePort()
 	if err != nil {
 		return nil, err
@@ -152,7 +170,7 @@ func (c *checker) launch(name string, extra ...string) (*session, error) {
 		}
 		select {
 		case <-s.exited:
-			return nil, fmt.Errorf("内核启动后立即退出: %s", s.stderr.last())
+			return nil, fmt.Errorf("%w: %s", errExitedEarly, s.stderr.last())
 		case <-c.ctx.Done():
 			s.kill()
 			return nil, c.ctx.Err()
@@ -309,9 +327,13 @@ func (c *checker) packExtension() {
 	}
 	ctx, cancel := context.WithTimeout(c.ctx, 15*time.Second)
 	defer cancel()
-	launch, err := c.options.Spec.PrepareLaunch(c.options.Executable, append([]string{
+	args := append([]string{
 		"--pack-extension=" + dir, "--no-message-box", "--user-data-dir=" + filepath.Join(c.workDir, "pack"),
-	}, c.options.ExtraArgs...), c.options.Env)
+	}, c.options.ExtraArgs...)
+	if goruntime.GOOS == "linux" {
+		args = append(args, noSandbox) // 打包时不打开任何网页
+	}
+	launch, err := c.options.Spec.PrepareLaunch(c.options.Executable, args, c.options.Env)
 	if err != nil {
 		c.record(kernel.CapPackExtension, err)
 		return

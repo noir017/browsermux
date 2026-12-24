@@ -355,7 +355,7 @@ func main() {
 				},
 			})
 			lifecycle.Log(appRoot, "tray.start.requested", nil)
-			app.startup(ctx)
+			app.startupWithWeb(ctx)
 			lifecycle.Log(appRoot, "wails.on_startup.complete", nil)
 			if startupDebugEnabled {
 				log.Printf("后端 startup 已完成")
