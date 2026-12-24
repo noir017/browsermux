@@ -657,9 +657,9 @@ function New-WindowsPortableArchive {
         New-Item -ItemType Directory -Path $outputDir -Force | Out-Null
     }
 
-    $archiveName = "AntBrowser-$script:ResolvedVersion-windows-amd64-portable.zip"
+    $archiveName = "BrowserMux-$script:ResolvedVersion-windows-amd64-portable.zip"
     $archivePath = Join-Path $outputDir $archiveName
-    $rootName = "AntBrowser-$script:ResolvedVersion-windows-amd64-portable"
+    $rootName = "BrowserMux-$script:ResolvedVersion-windows-amd64-portable"
     if (Test-Path -LiteralPath $archivePath) {
         Remove-Item -LiteralPath $archivePath -Force
     }
@@ -831,10 +831,10 @@ try {
     Write-Section "✓ 发布完成！"
     Write-Host ""
     if ($script:WindowsInstallerDone) {
-        Write-Host "Windows 安装包: publish\output\AntBrowser-Setup-$script:ResolvedVersion.exe"
+        Write-Host "Windows 安装包: publish\output\BrowserMux-Setup-$script:ResolvedVersion.exe"
     }
     if ($script:WindowsPortableDone) {
-        Write-Host "Windows 便携包: publish\output\AntBrowser-$script:ResolvedVersion-windows-amd64-portable.zip"
+        Write-Host "Windows 便携包: publish\output\BrowserMux-$script:ResolvedVersion-windows-amd64-portable.zip"
     }
     if ($script:LinuxDone) {
         Write-Host "Linux 产物目录: publish\output\"

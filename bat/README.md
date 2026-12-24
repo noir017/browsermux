@@ -150,7 +150,7 @@ Windows 分支使用的项目路径：
 - publish\staging\
 
 输出：
-- publish\output\AntBrowser-Setup-<version>.exe
+- publish\output\BrowserMux-Setup-<version>.exe
 ```
 
 说明：
@@ -185,7 +185,7 @@ CI=1        -> 同样不 pause
 Windows 产物：
 
 ```text
-publish\output\AntBrowser-Setup-<version>.exe
+publish\output\BrowserMux-Setup-<version>.exe
 ```
 
 ### `recover-profiles.ps1`

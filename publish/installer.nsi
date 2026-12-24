@@ -10,7 +10,9 @@ Unicode True
   !define STAGINGDIR "..\publish\staging"
 !endif
 
-!define PRODUCT_NAME    "Ant Browser"
+!define PRODUCT_NAME    "BrowserMux"
+; 用户数据目录名，与后端 backupLocalConfigDirName 一致，沿用旧名以保留已有数据
+!define PRODUCT_DATA_NAME "Ant Browser"
 !define PRODUCT_EXE     "ant-chrome.exe"
 !define PRODUCT_ICON    "AntBrowser.ico"
 !define UNINSTALL_KEY   "Software\Microsoft\Windows\CurrentVersion\Uninstall\AntBrowser"
@@ -152,15 +154,15 @@ Function PreserveLegacyBackupLocalConfig
   ${EndIf}
 
 legacy_use_current_install:
-  IfFileExists "$APPDATA\${PRODUCT_NAME}\backup.local.yaml" legacy_done
+  IfFileExists "$APPDATA\${PRODUCT_DATA_NAME}\backup.local.yaml" legacy_done
   IfFileExists "$4\backup.local.yaml" 0 legacy_done
 
   ClearErrors
-  CreateDirectory "$APPDATA\${PRODUCT_NAME}"
+  CreateDirectory "$APPDATA\${PRODUCT_DATA_NAME}"
   IfErrors legacy_failed
   DetailPrint "Preserving legacy backup credentials"
   ClearErrors
-  CopyFiles /SILENT "$4\backup.local.yaml" "$APPDATA\${PRODUCT_NAME}"
+  CopyFiles /SILENT "$4\backup.local.yaml" "$APPDATA\${PRODUCT_DATA_NAME}"
   IfErrors legacy_failed
   Goto legacy_done
 
@@ -173,20 +175,20 @@ FunctionEnd
 
 Function un.PreserveLegacyBackupLocalConfig
   IfFileExists "$INSTDIR\backup.local.yaml" 0 done
-  IfFileExists "$APPDATA\${PRODUCT_NAME}\backup.local.yaml" done
+  IfFileExists "$APPDATA\${PRODUCT_DATA_NAME}\backup.local.yaml" done
 
   ClearErrors
-  CreateDirectory "$APPDATA\${PRODUCT_NAME}"
+  CreateDirectory "$APPDATA\${PRODUCT_DATA_NAME}"
   IfErrors preserve_failed
 
-  DetailPrint "迁移旧版本地备份凭据到 $APPDATA\${PRODUCT_NAME}"
+  DetailPrint "迁移旧版本地备份凭据到 $APPDATA\${PRODUCT_DATA_NAME}"
   ClearErrors
-  CopyFiles "$INSTDIR\backup.local.yaml" "$APPDATA\${PRODUCT_NAME}\"
+  CopyFiles "$INSTDIR\backup.local.yaml" "$APPDATA\${PRODUCT_DATA_NAME}\"
   IfErrors preserve_failed
   Goto done
 
 preserve_failed:
-  MessageBox MB_ICONSTOP|MB_OK "无法保存旧版本地备份凭据：$APPDATA\${PRODUCT_NAME}\backup.local.yaml。为避免 OpenList / S3 Token 丢失，卸载已取消。请检查该目录权限后重试。"
+  MessageBox MB_ICONSTOP|MB_OK "无法保存旧版本地备份凭据：$APPDATA\${PRODUCT_DATA_NAME}\backup.local.yaml。为避免 OpenList / S3 Token 丢失，卸载已取消。请检查该目录权限后重试。"
   Abort "卸载已取消：旧版本地备份凭据迁移失败。"
 
 done:
@@ -304,7 +306,7 @@ cancel_install:
 FunctionEnd
 
 Name "${PRODUCT_NAME} ${VERSION}"
-OutFile "..\publish\output\AntBrowser-Setup-${VERSION}.exe"
+OutFile "..\publish\output\BrowserMux-Setup-${VERSION}.exe"
 InstallDir "${INSTALL_DIR_USER}"
 RequestExecutionLevel user
 !ifdef BESTCOMPRESSION
@@ -325,7 +327,7 @@ RequestExecutionLevel user
 !insertmacro MUI_PAGE_COMPONENTS
 !insertmacro MUI_PAGE_INSTFILES
 !define MUI_FINISHPAGE_RUN "$INSTDIR\${PRODUCT_EXE}"
-!define MUI_FINISHPAGE_RUN_TEXT "Launch Ant Browser"
+!define MUI_FINISHPAGE_RUN_TEXT "Launch BrowserMux"
 !insertmacro MUI_PAGE_FINISH
 
 !insertmacro MUI_UNPAGE_CONFIRM
@@ -333,7 +335,7 @@ RequestExecutionLevel user
 
 !insertmacro MUI_LANGUAGE "SimpChinese"
 
-Section "Ant Browser (required)" SecMain
+Section "BrowserMux (required)" SecMain
   SectionIn RO
   ; 机器级老用户保持“所有用户”的开始菜单与注册表；新用户写当前用户，不需要管理员。
   ${If} $InstallScope == "machine"
@@ -368,7 +370,7 @@ Section "Ant Browser (required)" SecMain
   ${If} $InstallScope == "machine"
     WriteRegStr HKLM "${UNINSTALL_KEY}" "DisplayName"     "${PRODUCT_NAME}"
     WriteRegStr HKLM "${UNINSTALL_KEY}" "DisplayVersion"  "${VERSION}"
-    WriteRegStr HKLM "${UNINSTALL_KEY}" "Publisher"       "Ant Chrome Team"
+    WriteRegStr HKLM "${UNINSTALL_KEY}" "Publisher"       "BrowserMux contributors"
     WriteRegStr HKLM "${UNINSTALL_KEY}" "InstallLocation" "$INSTDIR"
     WriteRegStr HKLM "${UNINSTALL_KEY}" "UninstallString" "$INSTDIR\Uninstall.exe"
     WriteRegStr HKLM "${UNINSTALL_KEY}" "DisplayIcon"     "$INSTDIR\${PRODUCT_ICON}"
@@ -377,7 +379,7 @@ Section "Ant Browser (required)" SecMain
   ${Else}
     WriteRegStr HKCU "${UNINSTALL_KEY}" "DisplayName"     "${PRODUCT_NAME}"
     WriteRegStr HKCU "${UNINSTALL_KEY}" "DisplayVersion"  "${VERSION}"
-    WriteRegStr HKCU "${UNINSTALL_KEY}" "Publisher"       "Ant Chrome Team"
+    WriteRegStr HKCU "${UNINSTALL_KEY}" "Publisher"       "BrowserMux contributors"
     WriteRegStr HKCU "${UNINSTALL_KEY}" "InstallLocation" "$INSTDIR"
     WriteRegStr HKCU "${UNINSTALL_KEY}" "UninstallString" "$INSTDIR\Uninstall.exe"
     WriteRegStr HKCU "${UNINSTALL_KEY}" "DisplayIcon"     "$INSTDIR\${PRODUCT_ICON}"
@@ -409,7 +411,7 @@ Section /o "Desktop Shortcut" SecDesktop
 SectionEnd
 
 !insertmacro MUI_FUNCTION_DESCRIPTION_BEGIN
-  !insertmacro MUI_DESCRIPTION_TEXT ${SecMain}    "Ant Browser main program and default config (required)"
+  !insertmacro MUI_DESCRIPTION_TEXT ${SecMain}    "BrowserMux main program and default config (required)"
   !insertmacro MUI_DESCRIPTION_TEXT ${SecRuntime} "xray and sing-box proxy tools (vless/vmess/hysteria2)"
   !insertmacro MUI_DESCRIPTION_TEXT ${SecDesktop} "Create a shortcut on the desktop"
 !insertmacro MUI_FUNCTION_DESCRIPTION_END

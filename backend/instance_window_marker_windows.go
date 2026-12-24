@@ -823,7 +823,7 @@ func clearProfileWindowMarkerTitle(hwnd uintptr) {
 		return
 	}
 	if pageTitle == "" {
-		pageTitle = "Ant Browser"
+		pageTitle = "BrowserMux"
 	}
 	setProfileWindowMarkerTitle(hwnd, pageTitle)
 }

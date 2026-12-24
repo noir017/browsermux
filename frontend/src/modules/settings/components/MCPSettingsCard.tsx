@@ -29,7 +29,7 @@ function buildClientConfig(transport: ClientTransport, mcp: MCPServerSettings): 
     return JSON.stringify({
       mcpServers: {
         'ant-browser': {
-          command: mcp.executablePath || '<Ant Browser 可执行文件路径>',
+          command: mcp.executablePath || '<BrowserMux 可执行文件路径>',
           args: ['--mcp-stdio'],
         },
       },

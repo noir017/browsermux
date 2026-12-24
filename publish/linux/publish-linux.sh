@@ -138,11 +138,11 @@ APP_BINARY_NAME="ant-chrome"
 APP_ICON_NAME="ant-browser"
 APP_DESKTOP_ID="ant-browser.desktop"
 APPSTREAM_ID="ant-browser"
-APP_NAME="Ant Browser"
+APP_NAME="BrowserMux"
 APP_SUMMARY="Multi-profile browser launcher with proxy-pool management"
-APP_MAINTAINER="Ant Chrome Team"
-APP_MAINTAINER_EMAIL="contact@antblack.dev"
-APP_HOMEPAGE="https://github.com/black-ant/Ant-Browser"
+APP_MAINTAINER="BrowserMux contributors"
+APP_MAINTAINER_EMAIL="noir017@users.noreply.github.com"
+APP_HOMEPAGE="https://github.com/noir017/browsermux"
 BUILD_DATE_UTC="$(date -u +%F)"
 ICON_SIZES=(16 24 32 48 64 128 256 512)
 
@@ -232,7 +232,7 @@ if [[ -d "$ROOT_DIR/skills/ant-browser-api" ]]; then
 fi
 
 mkdir -p "$OUTPUT_DIR"
-TAR_NAME="AntBrowser-${VERSION}-linux-${ARCH}.tar.gz"
+TAR_NAME="BrowserMux-${VERSION}-linux-${ARCH}.tar.gz"
 tar -C "$APP_STAGE" -czf "$OUTPUT_DIR/$TAR_NAME" .
 
 PKG_ROOT="$DEB_STAGE/${APP_PACKAGE_NAME}_${VERSION}_${ARCH}"
@@ -300,7 +300,7 @@ cat > "$METAINFO_ROOT/${APP_PACKAGE_NAME}.metainfo.xml" <<EOF
     <binary>${APP_BINARY_NAME}</binary>
   </provides>
   <description>
-    <p>Ant Browser manages isolated browser profiles, proxy binding, and local environment configuration for multi-account workflows.</p>
+    <p>BrowserMux manages isolated browser profiles, proxy binding, and local environment configuration for multi-account workflows.</p>
     <p>The Debian package installs a launcher, theme icons, and runtime helpers for standard Linux desktop environments.</p>
   </description>
   <categories>
@@ -339,7 +339,7 @@ Installed-Size: ${INSTALLED_SIZE_KB}
 Depends: libc6 (>= 2.31), libgtk-3-0, libglib2.0-0, libwebkit2gtk-4.1-0 | libwebkit2gtk-4.0-37
 Description: ${APP_NAME} desktop app
  Multi-profile browser launcher with proxy-pool management.
- Ant Browser manages isolated browser profiles, proxy binding, and
+ BrowserMux manages isolated browser profiles, proxy binding, and
  local environment configuration for multi-account workflows.
 EOF
 

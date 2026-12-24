@@ -1,12 +1,12 @@
 # MCP 服务
 
-Ant Browser 内置 MCP（[Model Context Protocol](https://modelcontextprotocol.io/)）服务，
+BrowserMux 内置 MCP（[Model Context Protocol](https://modelcontextprotocol.io/)）服务，
 让 Claude Code、Claude Desktop、Cursor 等 AI 客户端可以直接管理浏览器实例、
 驱动页面操作、执行自动化脚本和查看代理池，不需要为每个客户端单独写 HTTP 调用胶水。
 
 ## 快速开始
 
-1. 打开 Ant Browser，进入 `设置 > MCP 服务`，确认开关已开启（默认开启）
+1. 打开 BrowserMux，进入 `设置 > MCP 服务`，确认开关已开启（默认开启）
 2. 在卡片里选择传输方式，点击「复制配置」
 3. 把配置粘贴到客户端的 MCP 配置文件里
 4. 重启客户端
@@ -40,13 +40,13 @@ claude mcp add --transport http ant-browser http://127.0.0.1:19876/mcp
 ### stdio
 
 适用于只支持本地子进程的客户端。桥接进程把 stdio 转发到上面的 HTTP 端点，
-工具仍在主程序里执行，因此**使用 stdio 时 Ant Browser 必须处于运行状态**。
+工具仍在主程序里执行，因此**使用 stdio 时 BrowserMux 必须处于运行状态**。
 
 ```json
 {
   "mcpServers": {
     "ant-browser": {
-      "command": "C:\\Program Files\\Ant Browser\\ant-chrome.exe",
+      "command": "C:\\Program Files\\BrowserMux\\ant-chrome.exe",
       "args": ["--mcp-stdio"]
     }
   }
@@ -268,7 +268,7 @@ e4 button "Sign in"
 
 **客户端连不上？**
 
-先确认 Ant Browser 正在运行，再检查设置页里显示的端点地址与客户端配置是否一致。
+先确认 BrowserMux 正在运行，再检查设置页里显示的端点地址与客户端配置是否一致。
 改过 Launch API 端口的话，客户端配置也要同步更新。
 
 **stdio 方式报「无法连接」？**

@@ -48,8 +48,8 @@ Available options:
 Output files:
 
 ```text
-publish/output/AntBrowser-<version>-macos-<arch>.app
-publish/output/AntBrowser-<version>-macos-<arch>.zip
+publish/output/BrowserMux-<version>-macos-<arch>.app
+publish/output/BrowserMux-<version>-macos-<arch>.zip
 ```
 
 ## GitHub Actions
@@ -66,11 +66,11 @@ The optional `version` input overrides the package version for that run. CI vali
 The current assembly layout is intentionally simple:
 
 ```text
-Ant Browser.app/Contents/MacOS/ant-chrome
-Ant Browser.app/Contents/MacOS/bin/xray
-Ant Browser.app/Contents/MacOS/bin/sing-box
-Ant Browser.app/Contents/MacOS/config.yaml
-Ant Browser.app/Contents/MacOS/chrome/README.md
+BrowserMux.app/Contents/MacOS/ant-chrome
+BrowserMux.app/Contents/MacOS/bin/xray
+BrowserMux.app/Contents/MacOS/bin/sing-box
+BrowserMux.app/Contents/MacOS/config.yaml
+BrowserMux.app/Contents/MacOS/chrome/README.md
 ```
 
 When the application runs from an `.app` bundle, writable state is redirected to:
@@ -86,8 +86,8 @@ Configuration, database, logs, browser cores, and profile data belong in the use
 For a package downloaded or copied from another machine, macOS may apply quarantine metadata. For an internal test package only:
 
 ```bash
-xattr -dr com.apple.quarantine "AntBrowser-<version>-macos-<arch>.app"
-open "AntBrowser-<version>-macos-<arch>.app"
+xattr -dr com.apple.quarantine "BrowserMux-<version>-macos-<arch>.app"
+open "BrowserMux-<version>-macos-<arch>.app"
 ```
 
 Unsigned builds are for internal testing. Removing quarantine is not a substitute for signing or notarization.

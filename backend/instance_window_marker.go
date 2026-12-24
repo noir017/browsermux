@@ -187,7 +187,7 @@ func sanitizeProfileWindowMarkerAppUserModelIDSuffix(value string) string {
 func applyProfileWindowMarkerTitle(currentTitle, markerCode, profileName string) string {
 	pageTitle := stripProfileWindowMarkerTitle(currentTitle)
 	if pageTitle == "" {
-		pageTitle = "Ant Browser"
+		pageTitle = "BrowserMux"
 	}
 	return profileWindowMarkerPrefix(markerCode, profileName) + pageTitle
 }

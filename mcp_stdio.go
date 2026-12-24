@@ -58,7 +58,7 @@ func runMCPStdioBridge(appRoot string) int {
 
 	endpoint := backend.ResolveMCPClientEndpoint(cfg)
 	if !endpoint.Enabled {
-		fmt.Fprintln(os.Stderr, "MCP 服务未启用。请在 Ant Browser 的「设置 > MCP 服务」中开启后重试。")
+		fmt.Fprintln(os.Stderr, "MCP 服务未启用。请在 BrowserMux 的「设置 > MCP 服务」中开启后重试。")
 		return 1
 	}
 
@@ -104,7 +104,7 @@ func bridgeToHTTP(ctx context.Context, endpoint backend.MCPClientEndpoint, downs
 
 	upstream, err := httpTransport.Connect(connectCtx)
 	if err != nil {
-		return fmt.Errorf("无法连接 Ant Browser MCP 服务（%s）：%w；请确认 Ant Browser 正在运行", endpoint.URL, err)
+		return fmt.Errorf("无法连接 BrowserMux MCP 服务（%s）：%w；请确认 BrowserMux 正在运行", endpoint.URL, err)
 	}
 	defer upstream.Close()
 
@@ -137,7 +137,7 @@ func probeEndpoint(ctx context.Context, rawURL string) error {
 
 	conn, err := (&net.Dialer{}).DialContext(dialCtx, "tcp", host)
 	if err != nil {
-		return fmt.Errorf("无法连接 Ant Browser MCP 服务（%s）：%w；请确认 Ant Browser 正在运行，且已在「设置 > MCP 服务」中开启", rawURL, err)
+		return fmt.Errorf("无法连接 BrowserMux MCP 服务（%s）：%w；请确认 BrowserMux 正在运行，且已在「设置 > MCP 服务」中开启", rawURL, err)
 	}
 	return conn.Close()
 }
