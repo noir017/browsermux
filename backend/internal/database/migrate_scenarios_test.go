@@ -65,7 +65,7 @@ func assertAllExpectedSchemaPresent(t *testing.T, db *DB) {
 	if err != nil {
 		t.Fatalf("appliedMigrationVersions failed: %v", err)
 	}
-	for _, v := range []int{33, 34, 35} {
+	for _, v := range []int{33, 34, 10001} {
 		if !applied[v] {
 			t.Fatalf("schema_migrations missing version %d", v)
 		}
