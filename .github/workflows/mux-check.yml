@@ -1,0 +1,109 @@
+name: BrowserMux Check
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    # 每周一北京时间上午 9:17 试合并上游
+    - cron: '17 1 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mux-check-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: true
+
+env:
+  UPSTREAM_URL: https://github.com/black-ant/Ant-Browser.git
+  GO_VERSION: '1.26.x'
+
+jobs:
+  check:
+    name: 内核层与上游改动量
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v7
+        with:
+          go-version: ${{ env.GO_VERSION }}
+      - run: go test ./mux/...
+      - name: 检查改了多少上游源码
+        run: |
+          git remote add upstream "$UPSTREAM_URL"
+          git fetch --no-tags --quiet upstream master
+          scripts/check-upstream-footprint.sh
+
+  merge-trial:
+    name: 试合并上游
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v7
+        with:
+          go-version: ${{ env.GO_VERSION }}
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      # 只在这台临时机器上合并，不推送。失败时 GitHub 会发邮件提醒。
+      - name: 合并并重新生成绑定
+        run: |
+          git config user.name merge-trial
+          git config user.email merge-trial@users.noreply.github.com
+          go install "github.com/wailsapp/wails/v2/cmd/wails@$(go list -m -f '{{.Version}}' github.com/wailsapp/wails/v2)"
+          mkdir -p frontend/dist && touch frontend/dist/.gitkeep
+          scripts/sync-upstream.sh
+      - run: go test ./mux/...
+      - run: scripts/check-upstream-footprint.sh
+      - run: go vet ./backend/...
+      - name: 检查前端类型
+        run: npm ci && node node_modules/typescript/bin/tsc
+        working-directory: frontend
+
+  real-kernels:
+    name: 真实内核（${{ matrix.id }}）
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        # 直接从各项目的发布页下载，只用于本次测试，不缓存也不再分发。
+        include:
+          - id: fingerprint_chromium
+            repo: adryfish/fingerprint-chromium
+            tag: 150.0.7871.186
+            asset: '*x86_64_linux.tar.xz'
+          - id: cloak
+            repo: CloakHQ/CloakBrowser
+            tag: chromium-v146.0.7680.177.5
+            asset: cloakbrowser-linux-x64.tar.gz
+          - id: clearcote
+            repo: clearcotelabs/clearcote-browser
+            tag: v0.1.0-pre.26
+            asset: '*linux-x64.tar.xz'
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: ${{ env.GO_VERSION }}
+      - name: 下载内核
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/kernel" "$RUNNER_TEMP/download"
+          gh release download '${{ matrix.tag }}' -R '${{ matrix.repo }}' -p '${{ matrix.asset }}' -D "$RUNNER_TEMP/download"
+          tar -xf "$RUNNER_TEMP"/download/* -C "$RUNNER_TEMP/kernel"
+      - name: 走一遍启动、指纹、Cookie、插件、静默启动和停止
+        env:
+          BROWSERMUX_REAL_KERNELS: ${{ matrix.id }}=${{ runner.temp }}/kernel
+          BROWSERMUX_REAL_KERNEL_ARGS: --no-sandbox
+        run: xvfb-run -a go test ./backend -run TestRealKernels -count=1 -v

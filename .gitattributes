@@ -1,3 +1,4 @@
 *.sh text eol=lf
 README.md merge=ours
 wails.json merge=mux-wails
+frontend/src/wailsjs/go/** merge=ours

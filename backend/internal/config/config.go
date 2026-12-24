@@ -13,10 +13,6 @@ const (
 	DefaultAutomationNodeSource     = "auto"
 	DefaultAutomationNodeVersion    = "22.15.1"
 	DefaultAutomationPWVersion      = "1.59.0"
-	DefaultMCPPath                  = "/mcp"
-
-	// DefaultAutomationPageSessionIdleMs 是常驻页面会话的默认空闲回收时间（5 分钟）。
-	DefaultAutomationPageSessionIdleMs = 300000
 )
 
 const (
@@ -35,22 +31,6 @@ type LaunchServerAuthConfig struct {
 	Enabled bool   `yaml:"enabled"`
 	APIKey  string `yaml:"api_key"`
 	Header  string `yaml:"header"`
-}
-
-// MCPConfig MCP（Model Context Protocol）服务配置。
-//
-// 有意不设独立端口和独立 token：MCP 端点挂在 LaunchServer 上，
-// 复用其端口、localhost 限制和 API Key 鉴权，减少配置面和认知负担。
-type MCPConfig struct {
-	Enabled bool   `yaml:"enabled" json:"enabled"`
-	Path    string `yaml:"path,omitempty" json:"path"`
-	// Stateless 为 true 时不维护会话状态，每个请求独立处理。
-	// 适合无状态代理场景；此时 GET / DELETE 会返回 405。
-	Stateless bool `yaml:"stateless,omitempty" json:"stateless"`
-	// AllowedHosts 列出经转发访问时允许的 Host 主机名（端口不参与比对）。
-	// 应用只监听 127.0.0.1，经 relay / 端口转发进来的请求 Host 是对外地址，
-	// 默认会被 DNS rebinding 防护拒绝；在这里列出对外地址即可放行。
-	AllowedHosts []string `yaml:"allowed_hosts,omitempty" json:"allowedHosts"`
 }
 
 type AutomationConfig struct {
@@ -349,12 +329,10 @@ type BrowserCore struct {
 	CoreName  string `yaml:"core_name" json:"coreName"`
 	CorePath  string `yaml:"core_path" json:"corePath"`
 	IsDefault bool   `yaml:"is_default" json:"isDefault"`
-	// CoreBackend 标记内核后端类型（fingerprint_chromium / cloak）。
-	// 空值按 fingerprint_chromium 兼容历史数据。
-	// 注意：这里的 "backend" 指浏览器内核实现，与代理内核（preferred_kernel）无关。
+	// CoreBackend 是内核类型（mux/kernel 描述文件的 id），空值按 fingerprint_chromium 处理。
+	// 与代理内核（preferred_kernel）无关。
 	CoreBackend string `yaml:"core_backend,omitempty" json:"coreBackend,omitempty"`
-	// CoreEnv 启动该内核时追加的环境变量，元素格式 KEY=VALUE。
-	// Cloak 需要 CLOAKBROWSER_LICENSE_KEY / CLOAKBROWSER_CACHE_DIR 等。
+	// CoreEnv 是启动该内核时追加的环境变量，格式 KEY=VALUE。
 	CoreEnv []string `yaml:"core_env,omitempty" json:"coreEnv,omitempty"`
 }
 

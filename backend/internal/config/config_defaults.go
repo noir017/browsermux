@@ -273,13 +273,7 @@ func normalizeConfig(config *Config) {
 		config.LaunchServer.Auth.Header = defaultConfig.LaunchServer.Auth.Header
 	}
 
-	// 整段缺失时套用默认值，让老配置升级后也能拿到完整的 mcp 段；
-	// 否则零值会把 MCP 静默关掉，用户很难察觉。
-	if !config.MCP.Enabled && !config.MCP.Stateless && strings.TrimSpace(config.MCP.Path) == "" && len(config.MCP.AllowedHosts) == 0 {
-		config.MCP = defaultConfig.MCP
-	} else {
-		config.MCP.Path = normalizeMCPPath(config.MCP.Path)
-	}
+	config.MCP.normalize()
 
 	if strings.TrimSpace(config.Backup.Channels.OpenList.BaseURL) != "" {
 		config.Backup.Channels.OpenList.BaseURL = strings.TrimSpace(config.Backup.Channels.OpenList.BaseURL)
@@ -481,11 +475,7 @@ func DefaultConfig() *Config {
 				Header:  DefaultLaunchServerAPIKeyHeader,
 			},
 		},
-		MCP: MCPConfig{
-			Enabled:   true,
-			Path:      DefaultMCPPath,
-			Stateless: false,
-		},
+		MCP: defaultMCPConfig(),
 		Automation: AutomationConfig{
 			Enabled:               false,
 			InstallPolicy:         DefaultAutomationInstallPolicy,
@@ -592,24 +582,6 @@ func normalizeAutomationNodeSource(value string) string {
 	}
 }
 
-// normalizeMCPPath 保证挂载路径以 / 开头且不以 / 结尾。
-//
-// 结尾斜杠必须去掉：net/http 的 ServeMux 里 "/mcp/" 是子树模式，会吞掉
-// 所有以此为前缀的路径；而 MCP 端点应当是精确匹配的单一路径。
-func normalizeMCPPath(value string) string {
-	trimmed := strings.TrimSpace(value)
-	if trimmed == "" {
-		return DefaultMCPPath
-	}
-	if !strings.HasPrefix(trimmed, "/") {
-		trimmed = "/" + trimmed
-	}
-	trimmed = strings.TrimRight(trimmed, "/")
-	if trimmed == "" {
-		return DefaultMCPPath
-	}
-	return trimmed
-}
 
 func boolPtr(value bool) *bool {
 	v := value
