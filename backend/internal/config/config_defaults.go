@@ -97,7 +97,7 @@ func normalizeConfig(config *Config) {
 		config.Database.SQLite.Path = defaultConfig.Database.SQLite.Path
 	}
 
-	if strings.TrimSpace(config.App.Name) == "" {
+	if name := strings.TrimSpace(config.App.Name); name == "" || name == upstreamAppName {
 		config.App.Name = defaultConfig.App.Name
 	}
 	if config.App.Window.Width <= 0 {
@@ -282,7 +282,7 @@ func normalizeConfig(config *Config) {
 	if config.Update.CheckIntervalHours <= 0 {
 		config.Update.CheckIntervalHours = defaultConfig.Update.CheckIntervalHours
 	}
-	if strings.TrimSpace(config.Update.Repo) == "" {
+	if repo := strings.TrimSpace(config.Update.Repo); repo == "" || strings.EqualFold(repo, upstreamUpdateRepo) {
 		config.Update.Repo = defaultConfig.Update.Repo
 	}
 	config.Update.Proxy = strings.TrimSpace(config.Update.Proxy)
@@ -423,7 +423,7 @@ func DefaultConfig() *Config {
 			},
 		},
 		App: AppConfig{
-			Name: "Ant Browser",
+			Name: DefaultAppName,
 			Window: WindowConfig{
 				Width:     1750,
 				Height:    1000,
@@ -454,7 +454,7 @@ func DefaultConfig() *Config {
 			Enabled:            boolPtr(true),
 			AutoCheck:          boolPtr(true),
 			CheckIntervalHours: 24,
-			Repo:               "black-ant/Ant-Browser",
+			Repo:               DefaultUpdateRepo,
 			VerifyChecksum:     boolPtr(true),
 		},
 		ProxyCheck: ProxyCheckConfig{

@@ -3,7 +3,7 @@ database:
   sqlite:
     path: data/app.db
 app:
-  name: Ant Browser
+  name: BrowserMux
   window:
     width: 1750
     height: 1000
@@ -52,7 +52,7 @@ update:
   enabled: true
   auto_check: true
   check_interval_hours: 24
-  repo: black-ant/Ant-Browser
+  repo: noir017/browsermux
   verify_checksum: true
 launch_server:
   port: 19876

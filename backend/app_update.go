@@ -11,10 +11,12 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"ant-chrome/backend/internal/config"
 )
 
 const (
-	defaultUpdateRepo   = "black-ant/Ant-Browser"
+	defaultUpdateRepo   = config.DefaultUpdateRepo
 	latestReleaseAPIURL = "https://api.github.com/repos/" + defaultUpdateRepo + "/releases/latest"
 	manifestAssetName   = "update-manifest.json"
 	updateCheckTimeout  = 5 * time.Second
@@ -279,6 +281,10 @@ func checkForUpdates(ctx context.Context, currentVersion string, endpoint string
 	}
 	defer response.Body.Close()
 
+	if response.StatusCode == http.StatusNotFound {
+		result.Error = "更新源还没有发布正式版本"
+		return result
+	}
 	if response.StatusCode != http.StatusOK {
 		result.Error = fmt.Sprintf("更新服务返回 HTTP %d", response.StatusCode)
 		return result

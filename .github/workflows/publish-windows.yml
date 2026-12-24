@@ -139,14 +139,14 @@ jobs:
           New-Item -ItemType Directory -Path "publish\output" -Force | Out-Null
           & makensis "/DVERSION=$env:VERSION" "/DSTAGINGDIR=$staging" "publish\installer.nsi"
           if ($LASTEXITCODE -ne 0) { throw "makensis failed with exit code $LASTEXITCODE" }
-          Get-ChildItem "publish\output\AntBrowser-Setup-*.exe" | Format-Table Name,Length
+          Get-ChildItem "publish\output\BrowserMux-Setup-*.exe" | Format-Table Name,Length
 
       - name: Build portable zip
         shell: pwsh
         env:
           VERSION: ${{ steps.version.outputs.value }}
         run: |
-          $portableName = "AntBrowser-$env:VERSION-windows-amd64-portable"
+          $portableName = "BrowserMux-$env:VERSION-windows-amd64-portable"
           $root = Join-Path $env:GITHUB_WORKSPACE "publish\staging\$portableName"
           Remove-Item $root -Recurse -Force -ErrorAction SilentlyContinue
           New-Item -ItemType Directory -Path $root -Force | Out-Null
@@ -161,6 +161,6 @@ jobs:
         with:
           name: ant-browser-windows-amd64
           path: |
-            publish/output/AntBrowser-Setup-*.exe
-            publish/output/AntBrowser-*-windows-amd64-portable.zip
+            publish/output/BrowserMux-Setup-*.exe
+            publish/output/BrowserMux-*-windows-amd64-portable.zip
           if-no-files-found: error

@@ -159,13 +159,13 @@ jobs:
           python3 - <<'PY'
           import glob, hashlib, json, os
           version = os.environ["VERSION"]
-          repo = os.environ.get("GITHUB_REPOSITORY", "black-ant/Ant-Browser")
+          repo = os.environ.get("GITHUB_REPOSITORY", "noir017/browsermux")
           specs = {
-              "windows-amd64": ["AntBrowser-Setup-*.exe", "AntBrowser-*-windows-amd64-portable.zip"],
-              "darwin-amd64": ["AntBrowser-*-macos-amd64.zip"],
-              "darwin-arm64": ["AntBrowser-*-macos-arm64.zip"],
-              "linux-amd64": ["ant-browser_*_amd64.deb", "AntBrowser-*-linux-amd64.tar.gz"],
-              "linux-arm64": ["ant-browser_*_arm64.deb", "AntBrowser-*-linux-arm64.tar.gz"],
+              "windows-amd64": ["BrowserMux-Setup-*.exe", "BrowserMux-*-windows-amd64-portable.zip"],
+              "darwin-amd64": ["BrowserMux-*-macos-amd64.zip"],
+              "darwin-arm64": ["BrowserMux-*-macos-arm64.zip"],
+              "linux-amd64": ["ant-browser_*_amd64.deb", "BrowserMux-*-linux-amd64.tar.gz"],
+              "linux-arm64": ["ant-browser_*_arm64.deb", "BrowserMux-*-linux-arm64.tar.gz"],
           }
           assets = {}
           for key, patterns in specs.items():
