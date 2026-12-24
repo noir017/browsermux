@@ -62,19 +62,16 @@ func (t *pageTable) publish(name string, data []any) {
 	if data == nil {
 		data = []any{}
 	}
+	// 全程持锁，保证页面按序号收到事件；发送不会阻塞，所以不会拖住后端。
 	t.mu.Lock()
+	defer t.mu.Unlock()
 	t.seq++
 	item := event{t.seq, name, data}
 	t.recent = append(t.recent, item)
 	if len(t.recent) > eventBacklog {
 		t.recent = slices.Clone(t.recent[len(t.recent)-eventBacklog:])
 	}
-	pages := make([]*page, 0, len(t.pages))
 	for _, p := range t.pages {
-		pages = append(pages, p)
-	}
-	t.mu.Unlock()
-	for _, p := range pages {
 		p.sendEvent(item)
 	}
 }

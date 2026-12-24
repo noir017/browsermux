@@ -480,6 +480,33 @@ func TestClosingPageCancelsDialog(t *testing.T) {
 	}
 }
 
+// 页面会丢掉序号不增加的事件，所以并发发布时也必须按顺序送达。
+func TestConcurrentEventsArriveInOrder(t *testing.T) {
+	table := pageTable{pages: map[string]*page{}}
+	p, out := table.attach("page")
+	table.subscribe(p, []string{"a"}, 0)
+	<-out // subscribed
+	var wg sync.WaitGroup
+	for range 8 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for range 50 {
+				table.publish("a", nil)
+			}
+		}()
+	}
+	wg.Wait()
+	last := uint64(0)
+	for range 400 {
+		seq := (<-out).(map[string]any)["seq"].(uint64)
+		if seq != last+1 {
+			t.Fatalf("收到 %d 之后收到 %d", last, seq)
+		}
+		last = seq
+	}
+}
+
 func TestSlowPageDoesNotBlockBackend(t *testing.T) {
 	table := pageTable{pages: map[string]*page{}}
 	p, out := table.attach("slow")
