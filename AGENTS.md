@@ -35,3 +35,14 @@ Core expectations:
 These shared skill instructions supplement project-specific rules in this `AGENTS.md`; keep more specific project rules authoritative for this repository.
 
 <!-- ant-ready-start-skills:end -->
+
+## BrowserMux 约定
+
+本仓库基于 black-ant/Ant-Browser 独立维护，并持续合并上游，改动时尽量减小冲突面：
+
+- 新功能放新文件、新目录，少改上游已有文件；必须改时只留调用点。
+- 不改 `ant-chrome`（Go 模块名、程序名）、数据目录名 `Ant Browser` / `ant-browser`、`X-Ant-Api-Key` 和 `ant_*` 工具名，它们是标识，不是展示名。展示名一律用 BrowserMux。
+- 数据库迁移写在 `backend/internal/database/migrations_mux.go`，编号从 10001 起；`sqlite.go` 里的迁移只随上游合并变化。
+- 自己的改动记在 `CHANGELOG.browsermux.md`，不动 `CHANGELOG.md`。
+- 同步上游用 `scripts/sync-upstream.sh`，不要推送上游的标签（会触发发布流程）。
+- 项目沿用 PolyForm Noncommercial 许可证，合并前留意上游的 `LICENSE` 有没有变化。
