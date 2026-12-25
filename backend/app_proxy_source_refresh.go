@@ -428,6 +428,8 @@ func buildRefreshedProxyPool(
 		}
 	}
 
+	ignoredInfo := planInfoKeys(ignoredNames)
+
 	type nodePlan struct {
 		node      clashNode
 		finalName string
@@ -442,6 +444,9 @@ func buildRefreshedProxyPool(
 		}
 		if count := ignored[finalName]; count > 0 {
 			ignored[finalName] = count - 1
+			continue
+		}
+		if ignoredInfo[planInfoKey(finalName)] {
 			continue
 		}
 		configText, err := clashNodeConfigYAML(node)
