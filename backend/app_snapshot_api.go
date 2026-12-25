@@ -70,6 +70,8 @@ func (a *App) BrowserSnapshotCreate(profileId, name string) (SnapshotInfo, error
 
 	metaData, _ := json.Marshal(info)
 	if err := os.WriteFile(metaPath, metaData, 0o644); err != nil {
+		_ = os.Remove(metaPath)
+		_ = os.Remove(zipPath)
 		return SnapshotInfo{}, err
 	}
 

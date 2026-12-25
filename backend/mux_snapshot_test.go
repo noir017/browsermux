@@ -179,3 +179,49 @@ func TestSnapshotRefusesWhenBrowserIsStillOpen(t *testing.T) {
 		t.Error("浏览器开着，不应该能建快照")
 	}
 }
+
+// 浏览器被强行结束后留下失效的 Singleton 链接，建快照和导出实例都要能用。
+func TestSnapshotAndPackageAfterBrowserKilled(t *testing.T) {
+	app, dir := newMuxSnapshotApp(t, nil)
+	for name, target := range map[string]string{
+		"SingletonLock": "host-1234", "SingletonCookie": "5678", "SingletonSocket": filepath.Join(t.TempDir(), "SingletonSocket"),
+	} {
+		if err := os.Symlink(target, filepath.Join(dir, name)); err != nil {
+			t.Skipf("当前系统不能创建符号链接: %v", err)
+		}
+	}
+
+	info, err := app.BrowserSnapshotCreate(muxSnapshotProfileID, "强行结束之后")
+	if err != nil {
+		t.Errorf("建快照失败: %v", err)
+	} else if err := app.BrowserSnapshotRestore(muxSnapshotProfileID, info.SnapshotId); err != nil {
+		t.Errorf("恢复快照失败: %v", err)
+	}
+	app.db = newProfilePackageDatabase(t, app.appRoot)
+	zipPath := filepath.Join(t.TempDir(), "package.zip")
+	if _, err := app.writeProfilePackage(zipPath, []browser.Profile{*app.browserMgr.Profiles[muxSnapshotProfileID]}); err != nil {
+		t.Errorf("导出实例失败: %v", err)
+	}
+}
+
+// 建快照失败时，快照目录里不能留下看不到也不会清理的文件。
+func TestSnapshotCreateLeavesNothingOnFailure(t *testing.T) {
+	app, dir := newMuxSnapshotApp(t, nil)
+	if err := os.Symlink(t.TempDir(), filepath.Join(dir, "链接到目录")); err != nil {
+		t.Skipf("当前系统不能创建符号链接: %v", err)
+	}
+	if _, err := app.BrowserSnapshotCreate(muxSnapshotProfileID, "会失败"); err == nil {
+		t.Fatal("应该报错")
+	}
+	snapDir, err := app.snapshotDir(muxSnapshotProfileID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	files, err := filepath.Glob(filepath.Join(snapDir, "*"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(files) != 0 {
+		t.Errorf("快照目录里有残留: %v", files)
+	}
+}

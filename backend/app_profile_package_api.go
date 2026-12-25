@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"ant-chrome/backend/internal/browser"
+	"ant-chrome/backend/internal/snapshot"
 
 	"github.com/google/uuid"
 	wailsruntime "github.com/wailsapp/wails/v2/pkg/runtime"
@@ -1457,7 +1458,7 @@ func writeProfilePackageDir(zipWriter *zip.Writer, srcDir string, destPrefix str
 			return err
 		}
 		rel = filepath.ToSlash(rel)
-		if rel == "." {
+		if rel == "." || snapshot.SkipEntry(path, entry) {
 			return nil
 		}
 		zipName := filepath.ToSlash(filepath.Join(destPrefix, rel))
