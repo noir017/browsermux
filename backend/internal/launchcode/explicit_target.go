@@ -11,6 +11,11 @@ type ExplicitTargetPolicy interface {
 	ExplicitTargetOnly(profileId string) bool
 }
 
+// ExplicitTargetOnly 供 MCP 判断实例能不能成为省略 selector 时的目标。
+func (s *LaunchServer) ExplicitTargetOnly(profileID string) bool {
+	return s.explicitTargetOnly(profileID)
+}
+
 // explicitTargetOnly 表示该实例不能成为 "/" 的默认目标。
 // 没写明实例的调用会落到默认目标上，用户平时使用的浏览器不能这样被误操作。
 func (s *LaunchServer) explicitTargetOnly(profileID string) bool {

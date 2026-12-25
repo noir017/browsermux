@@ -25,8 +25,8 @@
 2 backend/instance_window_marker_windows.go
 281 backend/internal/automation/assets/runner.cjs
 13 backend/internal/automation/assets/runner_shared.cjs
-24 backend/internal/automation/runner_asset.go
-19 backend/internal/automation/runtime_types.go
+28 backend/internal/automation/runner_asset.go
+20 backend/internal/automation/runtime_types.go
 9 backend/internal/automation/task_runner_exec.go
 2 backend/internal/automation/task_runner_process.go
 2 backend/internal/backup/spec_scope.go

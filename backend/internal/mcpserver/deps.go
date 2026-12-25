@@ -27,6 +27,7 @@ type InstanceProvider interface {
 	StatusProfile(profileID string) (*browser.Profile, error)
 	OpenRuntimeSession(selector launchcode.LaunchSelector, params launchcode.LaunchRequestParams, timeout time.Duration) (*launchcode.RuntimeSession, error)
 	ActiveRuntimeSession() (*launchcode.RuntimeSession, error)
+	ExplicitTargetOnly(profileID string) bool
 }
 
 // AutomationProvider 提供自动化脚本能力。
@@ -48,7 +49,7 @@ type ProxyProvider interface {
 // PageProvider 提供 Playwright / CDP 页面操作能力。
 type PageProvider interface {
 	RunPageSteps(ctx context.Context, req launchcode.PageRequest) (*launchcode.PageResult, error)
-	ClosePageSession(selector launchcode.LaunchSelector) (string, error)
+	ClosePageSession(target launchcode.PageTarget, connected func(client string) bool) (*launchcode.PageRelease, error)
 }
 
 // 编译期确认 LaunchServer 满足全部能力接口。

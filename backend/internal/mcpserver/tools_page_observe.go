@@ -13,13 +13,13 @@ import (
 // 采集在常驻会话的 Node 侧完成（见 assets/runner_page_observe.cjs），
 // 这里只负责翻译参数、解码结果，与其它 ant_page_* 工具走同一条路径。
 
-func registerPageObserveTools(srv *mcp.Server, p PageProvider) {
+func registerPageObserveTools(srv *mcp.Server, p pageTools) {
 	mcp.AddTool(srv, &mcp.Tool{
 		Name: "ant_page_network",
 		Description: "列出页面最近的网络请求（方法、URL、状态码、耗时、类型）。" +
 			"可按 type、url 关键字、status 过滤；传 id 返回单条详情，含打码的请求头和响应体预览。",
 		Annotations: readOnly("网络请求"),
-	}, func(ctx context.Context, _ *mcp.CallToolRequest, in networkInput) (*mcp.CallToolResult, networkOutput, error) {
+	}, func(ctx context.Context, req *mcp.CallToolRequest, in networkInput) (*mcp.CallToolResult, networkOutput, error) {
 		args := map[string]any{}
 		if in.ID != nil {
 			args["id"] = *in.ID
@@ -37,7 +37,7 @@ func registerPageObserveTools(srv *mcp.Server, p PageProvider) {
 			args["limit"] = in.Limit
 		}
 
-		result, err := pageCall(ctx, p, in.Selector, in.TimeoutMs, "network", args)
+		result, err := p.call(ctx, req, in.Selector, in.TimeoutMs, "network", args)
 		if err != nil {
 			return toolError(err), networkOutput{}, nil
 		}
@@ -69,7 +69,7 @@ func registerPageObserveTools(srv *mcp.Server, p PageProvider) {
 		Name:        "ant_page_console",
 		Description: "列出页面最近的控制台消息和未捕获异常，可按 level 过滤。",
 		Annotations: readOnly("控制台消息"),
-	}, func(ctx context.Context, _ *mcp.CallToolRequest, in consoleInput) (*mcp.CallToolResult, consoleOutput, error) {
+	}, func(ctx context.Context, req *mcp.CallToolRequest, in consoleInput) (*mcp.CallToolResult, consoleOutput, error) {
 		args := map[string]any{}
 		if level := strings.TrimSpace(in.Level); level != "" {
 			args["level"] = level
@@ -78,7 +78,7 @@ func registerPageObserveTools(srv *mcp.Server, p PageProvider) {
 			args["limit"] = in.Limit
 		}
 
-		result, err := pageCall(ctx, p, in.Selector, in.TimeoutMs, "console", args)
+		result, err := p.call(ctx, req, in.Selector, in.TimeoutMs, "console", args)
 		if err != nil {
 			return toolError(err), consoleOutput{}, nil
 		}

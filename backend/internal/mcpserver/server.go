@@ -58,10 +58,11 @@ func New(provider Provider, version string) *Server {
 	// 只注册一次，所有会话共用：会话状态由 SDK 按会话保存，每个会话各注册一遍
 	// 要多占 1 到 2 MB，直到空闲超时才释放。
 	srv := mcp.NewServer(&mcp.Implementation{Name: ServerName, Version: version}, nil)
-	registerInstanceTools(srv, provider)
-	registerAutomationTools(srv, provider)
+	targets := newSessionTargets(srv, provider)
+	registerInstanceTools(srv, provider, targets)
+	registerAutomationTools(srv, provider, targets)
 	registerProxyTools(srv, provider)
-	registerPageTools(srv, provider)
+	registerPageTools(srv, pageTools{provider, targets})
 	calls := &callTracker{}
 	srv.AddReceivingMiddleware(calls.middleware)
 	return &Server{mcp: srv, calls: calls}

@@ -38,12 +38,16 @@ const (
 type PageCommand struct {
 	Action string         `json:"action"`
 	Args   map[string]any `json:"args,omitempty"`
+	// Client 由 RunPageCommands 按请求填写。
+	Client string `json:"client,omitempty"`
 }
 
 // PageCommandRequest 描述一次页面指令调用。
 type PageCommandRequest struct {
 	// ProfileID 决定复用哪个常驻会话。
 	ProfileID string
+	// Client 是发起调用的客户端，每个客户端有自己的当前标签页；为空时共用一个。
+	Client string
 	// Selector 传给 Node 侧的 launch，用于首次建立会话时定位实例。
 	Selector map[string]any
 	Commands []PageCommand
@@ -75,6 +79,8 @@ type PageStepResult struct {
 	OK     bool           `json:"ok"`
 	Result map[string]any `json:"result,omitempty"`
 	Error  string         `json:"error,omitempty"`
+
+	tab string // 执行后这个客户端的当前标签页
 }
 
 // sessionProcess 抽象常驻进程的读写与终止。
@@ -130,6 +136,7 @@ type sessionEnvelope struct {
 	Reason  string         `json:"reason,omitempty"`
 	Session map[string]any `json:"session,omitempty"`
 	Page    map[string]any `json:"page,omitempty"`
+	Tab     string         `json:"tab,omitempty"`
 }
 
 // pageSessionPayload 是启动常驻会话时写给 Node 的 payload。
@@ -142,6 +149,8 @@ type pageSessionPayload struct {
 	LaunchAuthValue  string         `json:"launchAuthValue,omitempty"`
 	ArtifactDir      string         `json:"artifactDir,omitempty"`
 	ConnectTimeoutMs int64          `json:"connectTimeoutMs,omitempty"`
+	// ClientTabs 是上一个会话留下的：客户端 -> 标签页的 targetId。
+	ClientTabs map[string]string `json:"clientTabs,omitempty"`
 }
 
 func marshalCommand(id int64, cmd PageCommand, timeout time.Duration) ([]byte, error) {
@@ -149,8 +158,9 @@ func marshalCommand(id int64, cmd PageCommand, timeout time.Duration) ([]byte, e
 		ID        int64          `json:"id"`
 		Action    string         `json:"action"`
 		Args      map[string]any `json:"args,omitempty"`
+		Client    string         `json:"client,omitempty"`
 		TimeoutMs int64          `json:"timeoutMs"`
-	}{ID: id, Action: cmd.Action, Args: cmd.Args, TimeoutMs: timeout.Milliseconds()}
+	}{ID: id, Action: cmd.Action, Args: cmd.Args, Client: cmd.Client, TimeoutMs: timeout.Milliseconds()}
 
 	data, err := json.Marshal(payload)
 	if err != nil {

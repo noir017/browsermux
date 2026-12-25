@@ -110,10 +110,10 @@ func toRuntimeState(p *browser.Profile) RuntimeState {
 	}
 }
 
-func registerInstanceTools(srv *mcp.Server, p InstanceProvider) {
+func registerInstanceTools(srv *mcp.Server, p InstanceProvider, targets *sessionTargets) {
 	registerInstanceQueryTools(srv, p)
 	registerInstanceWriteTools(srv, p)
-	registerRuntimeTools(srv, p)
+	registerRuntimeTools(srv, p, targets)
 }
 
 // ---------------------------------------------------------------------------
@@ -385,14 +385,16 @@ type activeSessionOutput struct {
 	Active  bool         `json:"active"`
 	CDPURL  string       `json:"cdpUrl,omitempty"`
 	Runtime RuntimeState `json:"runtime,omitzero"`
+	// PageProfileID 为空时页面工具用的就是统一入口上的实例。
+	PageProfileID string `json:"pageProfileId,omitempty" jsonschema:"省略 selector 的页面工具会操作这个实例；没有这一项时就是 runtime 里的实例"`
 }
 
-func registerRuntimeTools(srv *mcp.Server, p InstanceProvider) {
+func registerRuntimeTools(srv *mcp.Server, p InstanceProvider, targets *sessionTargets) {
 	mcp.AddTool(srv, &mcp.Tool{
 		Name:        "ant_instance_start",
 		Description: "启动实例但不等待调试端口就绪。如果接下来要用 CDP 接管浏览器，请改用 ant_runtime_session。",
 		Annotations: mutating("启动实例"),
-	}, func(_ context.Context, _ *mcp.CallToolRequest, in startInstanceInput) (*mcp.CallToolResult, startInstanceOutput, error) {
+	}, func(_ context.Context, req *mcp.CallToolRequest, in startInstanceInput) (*mcp.CallToolResult, startInstanceOutput, error) {
 		profile, launchCode, err := p.StartProfile(in.Selector.toLaunchSelector(), launchcode.LaunchRequestParams{
 			StartURLs:            in.StartURLs,
 			SkipDefaultStartURLs: in.SkipDefaultStartURLs,
@@ -403,6 +405,7 @@ func registerRuntimeTools(srv *mcp.Server, p InstanceProvider) {
 		}
 
 		state := toRuntimeState(profile)
+		targets.use(req, state.ProfileID, true)
 		if state.LaunchCode == "" {
 			state.LaunchCode = launchCode
 		}
@@ -413,9 +416,9 @@ func registerRuntimeTools(srv *mcp.Server, p InstanceProvider) {
 		Name: "ant_runtime_session",
 		Description: "启动实例并等待其可被 CDP 接管，返回该实例自己的 CDP 入口地址。" +
 			"这是把浏览器交给自动化工具前的推荐入口。等待超时不算失败，会返回 ready=false，可稍后重试。" +
-			"省略 selector 的页面工具作用于统一入口上的实例，统一入口同一时刻只挂一个实例，原生模式的实例不会挂上去。",
+			"之后本会话省略 selector 的页面工具都作用于它，别的客户端切换实例不影响；原生模式的实例除外，每次都要指定。",
 		Annotations: mutating("接管实例会话"),
-	}, func(_ context.Context, _ *mcp.CallToolRequest, in runtimeSessionInput) (*mcp.CallToolResult, runtimeSessionOutput, error) {
+	}, func(_ context.Context, req *mcp.CallToolRequest, in runtimeSessionInput) (*mcp.CallToolResult, runtimeSessionOutput, error) {
 		session, err := p.OpenRuntimeSession(
 			in.Selector.toLaunchSelector(),
 			launchcode.LaunchRequestParams{
@@ -433,6 +436,7 @@ func registerRuntimeTools(srv *mcp.Server, p InstanceProvider) {
 			CDPURL:  session.CDPURL,
 			Runtime: toRuntimeState(session.Profile),
 		}
+		targets.use(req, out.Runtime.ProfileID, true)
 		if !session.Ready {
 			out.Hint = "浏览器已启动但调试端口尚未就绪，请稍后重试本工具，或用 ant_runtime_status 观察状态。"
 		}
@@ -458,20 +462,23 @@ func registerRuntimeTools(srv *mcp.Server, p InstanceProvider) {
 
 	mcp.AddTool(srv, &mcp.Tool{
 		Name:        "ant_runtime_active",
-		Description: "查询当前挂在统一 CDP 入口上的实例。切换接管目标前建议先确认这里。",
+		Description: "查询当前挂在统一 CDP 入口上的实例，以及本会话省略 selector 时会操作哪个实例。",
 		Annotations: readOnly("查询活动会话"),
-	}, func(_ context.Context, _ *mcp.CallToolRequest, _ struct{}) (*mcp.CallToolResult, activeSessionOutput, error) {
+	}, func(_ context.Context, req *mcp.CallToolRequest, _ struct{}) (*mcp.CallToolResult, activeSessionOutput, error) {
 		session, err := p.ActiveRuntimeSession()
 		if err != nil {
 			return toolError(err), activeSessionOutput{}, nil
 		}
+		// 查不到时留空，操作页面时会给出具体原因。
+		current, _ := targets.current(req.Session.ID())
 		if session == nil {
-			return nil, activeSessionOutput{Active: false}, nil
+			return nil, activeSessionOutput{Active: false, PageProfileID: current}, nil
 		}
 		return nil, activeSessionOutput{
-			Active:  true,
-			CDPURL:  session.CDPURL,
-			Runtime: toRuntimeState(session.Profile),
+			Active:        true,
+			CDPURL:        session.CDPURL,
+			Runtime:       toRuntimeState(session.Profile),
+			PageProfileID: current,
 		}, nil
 	})
 
@@ -479,7 +486,7 @@ func registerRuntimeTools(srv *mcp.Server, p InstanceProvider) {
 		Name:        "ant_instance_stop",
 		Description: "停止运行中的实例。这会关闭真实的浏览器进程。",
 		Annotations: destructive("停止实例"),
-	}, func(_ context.Context, _ *mcp.CallToolRequest, in stopInstanceInput) (*mcp.CallToolResult, stopInstanceOutput, error) {
+	}, func(_ context.Context, req *mcp.CallToolRequest, in stopInstanceInput) (*mcp.CallToolResult, stopInstanceOutput, error) {
 		target, err := p.FindProfile(in.Selector.toLaunchSelector())
 		if err != nil {
 			return toolError(err), stopInstanceOutput{}, nil
@@ -489,6 +496,7 @@ func registerRuntimeTools(srv *mcp.Server, p InstanceProvider) {
 		if err != nil {
 			return toolError(err), stopInstanceOutput{}, nil
 		}
+		targets.forget(req, target.ProfileId)
 		return nil, stopInstanceOutput{Stopped: true, Runtime: toRuntimeState(profile)}, nil
 	})
 }

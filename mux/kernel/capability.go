@@ -36,7 +36,7 @@ type CapabilityInfo struct {
 
 var capabilityCatalog = []CapabilityInfo{
 	{CapControl, "远程接管", nil},
-	{CapTabs, "标签页", []string{"Target.createTarget", "Target.getTargets", "Target.closeTarget", "Page.navigate"}},
+	{CapTabs, "标签页", []string{"Target.createTarget", "Target.getTargets", "Target.getTargetInfo", "Target.closeTarget", "Page.navigate"}},
 	{CapEvaluate, "页面脚本", []string{"Runtime.evaluate"}},
 	{CapCookies, "Cookie", []string{"Network.setCookies", "Network.getAllCookies", "Network.clearBrowserCookies"}},
 	{CapExtensions, "运行中加载插件", []string{"Extensions.getExtensions", "Extensions.loadUnpacked"}},

@@ -14,7 +14,7 @@ import (
 // 首次发生，后续调用只是往管道里写一行指令。因此工具粒度可以按「模型好理解」
 // 来切，不必为了省启动开销把动作揉在一起。
 //
-// 所有工具的 selector 都可省略：省略时作用于当前挂在统一 CDP 入口上的实例，
+// 所有工具的 selector 都可省略：省略时接着用这个会话正在用的实例（见 sessionTargets），
 // 这也是连续操作同一个页面时的常态。
 
 // PageState 是每次页面操作后回传的页面状态。
@@ -38,22 +38,30 @@ type pageOutput struct {
 	Error     string   `json:"error,omitempty"`
 }
 
-// pageCall 是所有页面工具的公共执行路径。
+// pageTools 是所有页面工具的公共执行路径。
 //
-// 把 selector 解析、单步指令下发、结果拆包收敛到一处，各工具只负责
+// 把目标解析、单步指令下发、结果拆包收敛到一处，各工具只负责
 // 把自己的入参翻译成一条指令的 args。
-func pageCall(ctx context.Context, p PageProvider, selector *Selector, timeoutMs int, action string, args map[string]any) (*launchcode.PageResult, error) {
-	req := launchcode.PageRequest{
-		Steps:     []launchcode.PageStep{{Action: action, Args: args}},
-		TimeoutMs: timeoutMs,
+type pageTools struct {
+	PageProvider
+	targets *sessionTargets
+}
+
+// call 在目标实例上执行一条指令，并记下这个会话用过它。
+func (p pageTools) call(ctx context.Context, req *mcp.CallToolRequest, selector *Selector, timeoutMs int, action string, args map[string]any) (*launchcode.PageResult, error) {
+	target, err := p.targets.target(req, selector)
+	if err != nil {
+		return nil, err
 	}
-	if selector != nil {
-		req.Selector = selector.toLaunchSelector()
-	}
-	result, err := p.RunPageSteps(ctx, req)
+	result, err := p.RunPageSteps(ctx, launchcode.PageRequest{
+		PageTarget: target,
+		Steps:      []launchcode.PageStep{{Action: action, Args: args}},
+		TimeoutMs:  timeoutMs,
+	})
 	if err != nil {
 		return nil, asPageFailure(err)
 	}
+	p.targets.use(req, result.ProfileID, !target.Selector.IsEmpty())
 	return result, nil
 }
 
@@ -93,9 +101,9 @@ func pageStateOf(payload map[string]any) PageState {
 	return PageState{URL: url, Title: title}
 }
 
-// runPageAction 执行一条指令并组装标准的 pageOutput。
-func runPageAction(ctx context.Context, p PageProvider, selector *Selector, timeoutMs int, action string, args map[string]any) (*mcp.CallToolResult, pageOutput, map[string]any) {
-	result, err := pageCall(ctx, p, selector, timeoutMs, action, args)
+// run 执行一条指令并组装标准的 pageOutput。
+func (p pageTools) run(ctx context.Context, req *mcp.CallToolRequest, selector *Selector, timeoutMs int, action string, args map[string]any) (*mcp.CallToolResult, pageOutput, map[string]any) {
+	result, err := p.call(ctx, req, selector, timeoutMs, action, args)
 	if err != nil {
 		return toolError(err), pageOutput{}, nil
 	}
@@ -129,7 +137,7 @@ func applyEffect(out *pageOutput, payload map[string]any) {
 
 // targetInput 是所有页面工具共享的目标与超时参数。
 type targetInput struct {
-	Selector  *Selector `json:"selector,omitempty" jsonschema:"目标实例；省略则作用于当前活动实例"`
+	Selector  *Selector `json:"selector,omitempty" jsonschema:"目标实例；省略则接着用本会话上次用的，没用过时用当前活动实例"`
 	TimeoutMs int       `json:"timeoutMs,omitempty" jsonschema:"单步超时毫秒数，默认 30000，上限 300000"`
 }
 
@@ -310,10 +318,11 @@ type tabsOutput struct {
 }
 
 type releaseInput struct {
-	Selector *Selector `json:"selector,omitempty" jsonschema:"目标实例；省略则释放当前活动实例的会话"`
+	Selector *Selector `json:"selector,omitempty" jsonschema:"目标实例；省略则是本会话上次用的，没用过时是当前活动实例"`
 }
 
 type releaseOutput struct {
 	ProfileID string `json:"profileId"`
 	Released  bool   `json:"released"`
+	Shared    bool   `json:"shared,omitempty" jsonschema:"还有别的客户端在用，连接留着"`
 }
