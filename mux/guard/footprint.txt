@@ -1,5 +1,6 @@
 3 backend/app.go
 3 backend/app_backup_data_merge_mapping_sql.go
+3 backend/app_browser_config_api.go
 2 backend/app_browser_fingerprint_check.go
 3 backend/app_browser_fingerprint_matrix.go
 2 backend/app_browser_fingerprint_page.go
@@ -9,7 +10,7 @@
 5 backend/app_instance_launch_args.go
 6 backend/app_instance_process_control.go
 9 backend/app_instance_runtime_recovery.go
-13 backend/app_instance_start.go
+16 backend/app_instance_start.go
 2 backend/app_instance_start_error.go
 8 backend/app_instance_start_execute.go
 10 backend/app_instance_start_prepare.go
@@ -49,7 +50,7 @@
 2 backend/internal/browser/profile_delete.go
 1 backend/internal/browser/profile_delete_audit.go
 7 backend/internal/browser/profile_store.go
-24 backend/internal/browser/profile_update.go
+26 backend/internal/browser/profile_update.go
 12 backend/internal/browser/types.go
 10 backend/internal/config/config.go
 19 backend/internal/config/config_defaults.go
@@ -68,15 +69,17 @@
 1 backend/internal/logger/logger_api.go
 10 backend/internal/snapshot/archive.go
 6 backend/internal/tray/tray.go
-6 frontend/src/App.tsx
+8 frontend/src/App.tsx
 2 frontend/src/config/links.ts
 44 frontend/src/config/profile.config.ts
 4 frontend/src/config/projectBase.config.ts
 3 frontend/src/modules/browser/api/instances.ts
+2 frontend/src/modules/browser/api/profiles.ts
+2 frontend/src/modules/browser/api/settings.ts
 2 frontend/src/modules/browser/components/BrowserListLayout.tsx
 2 frontend/src/modules/browser/components/LaunchServerStatusBlock.tsx
 8 frontend/src/modules/browser/pages/BrowserDetailPage.tsx
-3 frontend/src/modules/browser/pages/BrowserEditPage.tsx
+7 frontend/src/modules/browser/pages/BrowserEditPage.tsx
 3 frontend/src/modules/browser/pages/BrowserListPage.tsx
 15 frontend/src/modules/browser/pages/CoreManagementPage.tsx
 7 frontend/src/modules/browser/pages/browserList/useBrowserListViewState.ts
@@ -86,7 +89,7 @@
 4 frontend/src/modules/browser/pages/launchApiDocs/LaunchDocsFlowPage.tsx
 16 frontend/src/modules/browser/pages/launchApiDocs/contentApi.ts
 47 frontend/src/modules/browser/pages/launchApiDocs/contentIntro.ts
-4 frontend/src/modules/browser/pages/launchApiDocs/structuredApiDocs.profileEndpoints.ts
+6 frontend/src/modules/browser/pages/launchApiDocs/structuredApiDocs.profileEndpoints.ts
 42 frontend/src/modules/browser/pages/launchApiDocs/structuredApiDocs.runtimeEndpoints.ts
 1 frontend/src/modules/browser/pages/launchApiDocs/structuredApiDocs.types.ts
 4 frontend/src/modules/browser/types.ts

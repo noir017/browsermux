@@ -220,3 +220,20 @@ func TestUpdateWithoutUserDataDirKeepsData(t *testing.T) {
 		}
 	}
 }
+
+func TestUpdateRefusesNewDirWhileRunning(t *testing.T) {
+	manager, _ := newMuxTestManager(t)
+	profile := createMuxTestProfile(t, manager)
+	profile.Running = true
+	if _, err := manager.Update(profile.ProfileId, muxChangedInput); err == nil || !strings.Contains(err.Error(), "正在运行") {
+		t.Errorf("运行中不应该能改目录: %v", err)
+	}
+	if profile.UserDataDir != "origin" || profile.ProfileName != "原名" {
+		t.Errorf("报错后实例变了: %+v", profile)
+	}
+	input := muxChangedInput
+	input.UserDataDir = "origin"
+	if _, err := manager.Update(profile.ProfileId, input); err != nil {
+		t.Errorf("运行中不改目录时应该能保存: %v", err)
+	}
+}

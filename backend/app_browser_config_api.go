@@ -36,6 +36,9 @@ func (a *App) SaveBrowserSettings(settings BrowserSettings) error {
 	if customDNS != "" && !proxy.HasUsableDNS(customDNS) {
 		return fmt.Errorf("自定义桥接 DNS 未包含可用地址，请填写 IP、DoH/DoT 地址或完整 dns: YAML")
 	}
+	if err := a.muxCheckDataRoot(settings.UserDataRoot); err != nil {
+		return err
+	}
 	previousConnectorType := config.NormalizeBrowserConnectorType(a.config.Browser.DefaultConnectorType)
 	a.config.Browser.UserDataRoot = strings.TrimSpace(settings.UserDataRoot)
 	a.config.Browser.DefaultFingerprintArgs = append([]string{}, settings.DefaultFingerprintArgs...)

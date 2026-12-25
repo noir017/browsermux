@@ -1,3 +1,4 @@
+import { settleProfileDir } from '../../../mux/dataDir/ask'
 import { applyBrowserProfileCopyOptionsToArgs, createBrowserProfileCopyOptions } from '../copyOptions'
 import { buildBrowserProfileCopyName } from '../copyName'
 import type {
@@ -262,6 +263,7 @@ export async function createBrowserProfile(input: BrowserProfileInput): Promise<
 export async function updateBrowserProfile(profileId: string, input: BrowserProfileInput): Promise<BrowserProfile | null> {
   const bindings: any = await getBindings()
   if (bindings?.BrowserProfileUpdate) {
+    await settleProfileDir(profileId, input.userDataDir)
     return (await bindings.BrowserProfileUpdate(profileId, input)) || null
   }
 

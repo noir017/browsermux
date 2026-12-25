@@ -57,6 +57,9 @@ func (m *Manager) checkUserDataDir(current *Profile, userDataDir string) error {
 	if comparableDir(dir) == comparableDir(m.ResolveUserDataDir(current)) {
 		return nil
 	}
+	if current.Running {
+		return fmt.Errorf("实例正在运行，请先停止再改用户数据目录")
+	}
 	others := make([]*Profile, 0, len(m.Profiles))
 	for _, profile := range m.Profiles {
 		others = append(others, profile)

@@ -148,7 +148,9 @@ func TestUpdateKeepsRuntimeState(t *testing.T) {
 	profile := createMuxTestProfile(t, manager)
 	profile.Running, profile.Pid, profile.DebugPort, profile.DebugReady = true, 4321, 9333, true
 
-	updated, err := manager.Update(profile.ProfileId, muxChangedInput)
+	input := muxChangedInput
+	input.UserDataDir = profile.UserDataDir // 运行中不能换目录
+	updated, err := manager.Update(profile.ProfileId, input)
 	if err != nil {
 		t.Fatal(err)
 	}

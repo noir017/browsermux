@@ -364,6 +364,10 @@ export function ClearPendingAppUpdate():Promise<void>;
 
 export function CreateGroup(arg1:browser.GroupInput):Promise<browser.Group>;
 
+export function DataRootChange(arg1:string,arg2:string):Promise<backend.DataDirResult>;
+
+export function DataRootPlan(arg1:string):Promise<backend.DataDirPlan>;
+
 export function DatabaseReplacedNotice():Promise<backend.DatabaseReplacedNotice>;
 
 export function DeleteBrowserProxyVirtualGroup(arg1:string):Promise<void>;
@@ -447,6 +451,10 @@ export function OpenUpdatePackageLocation():Promise<void>;
 export function OpenUserDataDir(arg1:string):Promise<void>;
 
 export function OpenUserDataRoot():Promise<void>;
+
+export function ProfileDataDirMove(arg1:string,arg2:string):Promise<void>;
+
+export function ProfileDataDirPlan(arg1:string,arg2:string):Promise<backend.DataDirPlan>;
 
 export function QuitAppOnly():Promise<void>;
 

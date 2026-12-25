@@ -1057,6 +1057,42 @@ export namespace backend {
 	        this.partitionKey = source["partitionKey"];
 	    }
 	}
+	export class DataDirPlan {
+	    from: string;
+	    to: string;
+	    instances: number;
+	    bytes: number;
+	    moveBlocked: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new DataDirPlan(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.from = source["from"];
+	        this.to = source["to"];
+	        this.instances = source["instances"];
+	        this.bytes = source["bytes"];
+	        this.moveBlocked = source["moveBlocked"];
+	    }
+	}
+	export class DataDirResult {
+	    moved: number;
+	    oldRoot: string;
+	    stay: string[];
+	
+	    static createFrom(source: any = {}) {
+	        return new DataDirResult(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.moved = source["moved"];
+	        this.oldRoot = source["oldRoot"];
+	        this.stay = source["stay"];
+	    }
+	}
 	export class DatabaseReplacedNotice {
 	    path: string;
 	    current: string;

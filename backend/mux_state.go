@@ -23,6 +23,9 @@ type muxState struct {
 
 	// nativeScopes 是允许控制的原生实例的调试端口，按浏览器进程号存 *native.Scope。
 	nativeScopes sync.Map
+
+	// movingData 表示正在搬迁实例数据，这时不能启动实例。由 browserMgr.Mutex 保护。
+	movingData bool
 }
 
 func (s *muxState) publishEvent(name string, data []any) {

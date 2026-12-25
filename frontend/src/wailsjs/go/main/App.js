@@ -710,6 +710,14 @@ export function CreateGroup(arg1) {
   return window['go']['main']['App']['CreateGroup'](arg1);
 }
 
+export function DataRootChange(arg1, arg2) {
+  return window['go']['main']['App']['DataRootChange'](arg1, arg2);
+}
+
+export function DataRootPlan(arg1) {
+  return window['go']['main']['App']['DataRootPlan'](arg1);
+}
+
 export function DatabaseReplacedNotice() {
   return window['go']['main']['App']['DatabaseReplacedNotice']();
 }
@@ -876,6 +884,14 @@ export function OpenUserDataDir(arg1) {
 
 export function OpenUserDataRoot() {
   return window['go']['main']['App']['OpenUserDataRoot']();
+}
+
+export function ProfileDataDirMove(arg1, arg2) {
+  return window['go']['main']['App']['ProfileDataDirMove'](arg1, arg2);
+}
+
+export function ProfileDataDirPlan(arg1, arg2) {
+  return window['go']['main']['App']['ProfileDataDirPlan'](arg1, arg2);
 }
 
 export function QuitAppOnly() {
