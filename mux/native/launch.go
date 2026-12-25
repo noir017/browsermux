@@ -25,11 +25,13 @@ type Launch struct {
 	URLs    []string
 	// DebugPort 大于 0 时允许脚本通过这个端口控制浏览器。
 	DebugPort int
+	// ProxyServer 不为空时让整个浏览器走这个代理，格式同 --proxy-server。
+	ProxyServer string
 	// OtherConfigDir 是任意一个别的目录，允许控制时当作“默认目录”的位置，里面最多会有崩溃报告。
 	OtherConfigDir string
 }
 
-// Build 返回打开浏览器的命令。没有允许控制时，和用户平时打开的完全一样，只多指定了用户。
+// Build 返回打开浏览器的命令。没有允许控制、也没有代理时，和用户平时打开的完全一样，只多指定了用户。
 func (b Browser) Build(launch Launch) (path string, args, env []string) {
 	path, args = b.Command[0], slices.Clone(b.Command[1:])
 	env = append(os.Environ(), envMarker)
@@ -37,6 +39,10 @@ func (b Browser) Build(launch Launch) (path string, args, env []string) {
 	if launch.DebugPort > 0 {
 		args = append(args, "--user-data-dir="+b.DataDir, "--remote-debugging-port="+strconv.Itoa(launch.DebugPort))
 		env = append(env, "CHROME_CONFIG_HOME="+launch.OtherConfigDir)
+	}
+	if launch.ProxyServer != "" {
+		// WebRTC 默认会绕过代理，暴露真实 IP。
+		args = append(args, "--proxy-server="+launch.ProxyServer, "--webrtc-ip-handling-policy=disable_non_proxied_udp")
 	}
 	for _, url := range launch.URLs {
 		// 网址可能来自接口调用，不能让它变成启动参数。

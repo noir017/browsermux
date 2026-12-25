@@ -49,7 +49,7 @@ export function NativeBrowserButton({ onAdded }: { onAdded: () => void }) {
       <Modal open={open} onClose={() => setOpen(false)} title="添加本机浏览器" width="560px">
         <div className="space-y-4">
           <p className="text-sm leading-6 text-[var(--color-text-secondary)]">
-            直接使用浏览器原来的数据，和平时打开一样，登录状态、书签都在。不改指纹，也不走这里的代理。
+            直接使用浏览器原来的数据，和平时打开一样，登录状态、书签都在。不改指纹，默认不走代理，需要的话添加后在配置页里选。
           </p>
           {list && list.browsers.length > 0 && (
             <ControlSwitch checked={allowControl} supported={list.controllable} onChange={setAllowControl} />

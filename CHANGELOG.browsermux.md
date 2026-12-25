@@ -14,7 +14,7 @@
 - 网页管理页：在普通浏览器里使用全部功能，需要单独设置密码，默认关闭，见 `docs/web-ui.md`。
 - 服务端版：新增 `browsermux-server`，单个文件、不依赖桌面组件，提供网页管理页、本地 API 和 MCP。
 - 多种内核：支持 fingerprint-chromium、Cloak、Clearcote 和原版 Chromium。每种内核用一份描述文件说明，也可以在 `data/kernels` 里添加自己的，见 `docs/kernels.md`。
-- 原生模式：直接打开本机的 Chrome、Edge 等浏览器，使用原来的数据，和平时打开一样；默认不允许 agent 控制，见 `docs/native-browser.md`。
+- 原生模式：直接打开本机的 Chrome、Edge 等浏览器，使用原来的数据，和平时打开一样；可以选代理，默认不允许 agent 控制，见 `docs/native-browser.md`。
 - 内核能力检测：新增内核后自动启动一次，检测能不能加载插件、种子是否生效等。已知不支持静默启动的内核（如 Cloak 146）直接普通启动，不用先失败一次。
 - 内核环境变量：每种内核只接受自己前缀的环境变量，启动实例时注入。
 - 修复：使用 Cloak 时，实例编辑页的「内核能力表」显示未识别，并套用 fingerprint-chromium 的结论。

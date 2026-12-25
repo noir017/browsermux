@@ -71,8 +71,8 @@ func (a *App) handleVirtualGroupProxyFailure(profileID string, proxyID string, t
 	if !ok {
 		return
 	}
-	// 实例已停止时不重启，避免"故障切换"变成意外启动浏览器。
-	if !a.isProfileRunning(profileID) {
+	// 实例已停止时不重启，避免"故障切换"变成意外启动浏览器。用户平时使用的浏览器也不能自动关掉重开。
+	if !a.isProfileRunning(profileID) || a.muxIsNative(profileID) {
 		return
 	}
 

@@ -13,6 +13,7 @@
 5 backend/app_launch_server_settings.go
 9 backend/app_launchcode.go
 14 backend/app_profile_package_database.go
+4 backend/app_proxy_virtual_group_failover.go
 1 backend/app_runtime_events.go
 8 backend/app_startup.go
 8 backend/app_update.go

@@ -110,6 +110,9 @@ func TestBuild(t *testing.T) {
 	if !slices.Equal(args, []string{"--ime", "--profile-directory=Default", "--user-data-dir=/data", "--remote-debugging-port=9333"}) || !slices.Contains(env, "CHROME_CONFIG_HOME=/other") {
 		t.Errorf("允许控制时的参数: %q", args)
 	}
+	if _, args, _ := browser.Build(Launch{UserDir: "Default", ProxyServer: "socks5://127.0.0.1:1080"}); !slices.Equal(args[2:], []string{"--proxy-server=socks5://127.0.0.1:1080", "--webrtc-ip-handling-policy=disable_non_proxied_udp"}) {
+		t.Errorf("走代理时的参数: %q", args)
+	}
 	if !Owns(&exec.Cmd{Env: env}) || Owns(&exec.Cmd{Env: []string{"BROWSERMUX_NATIVE=1"}}) || Owns(&exec.Cmd{}) {
 		t.Error("只能认出这次运行打开的浏览器")
 	}

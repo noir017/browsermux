@@ -18,9 +18,10 @@ import (
 	"ant-chrome/mux/kernel/kerneltest"
 )
 
-// 模拟平时打开的浏览器：一直运行，收到关闭请求后正常退出。
+// 模拟平时打开的浏览器：一直运行，收到关闭请求后正常退出。带网址时转交给已有窗口，自己退出。
 const dailyBrowserScript = `#!/bin/sh
 echo "open $*" >>"$HOME/daily.log"
+case "$*" in *https://*) exit 0 ;; esac
 trap 'echo closed >>"$HOME/daily.log"; exit 0' TERM
 while :; do sleep 0.05; done
 `
@@ -235,11 +236,8 @@ func TestNativeProfileRefusesUnsafeStarts(t *testing.T) {
 	refuse("导出登录状态", func() (*BrowserProfile, error) {
 		return app.browserInstanceStartFreshInternal(profile.ProfileId, nil, nil, true, false, true, "", "")
 	})
-	refuse("临时代理", func() (*BrowserProfile, error) {
-		return app.StartInstanceWithParams(profile.ProfileId, launchcode.LaunchRequestParams{ProxyConfig: "http://127.0.0.1:1"})
-	})
-	profile.ProxyId, profile.ProxyConfig = "p", "http://127.0.0.1:1"
-	refuse("绑定了代理", start)
+	profile.ProxyId, profile.ProxyConfig = "已删除", "无法识别的代理"
+	refuse("代理不能用时不能改成直连", start)
 	profile.ProxyId, profile.ProxyConfig = temporaryDirectProxyID, "direct://"
 
 	listener, err := net.Listen("unix", filepath.Join(dataDir, "SingletonSocket"))
@@ -260,4 +258,39 @@ func TestNativeProfileRefusesUnsafeStarts(t *testing.T) {
 		t.Errorf("等浏览器退出后应当能打开: %v", err)
 	}
 	_, _ = app.BrowserInstanceStop(profile.ProfileId)
+}
+
+func TestNativeProfileThroughProxy(t *testing.T) {
+	const proxyArgs = " --proxy-server=socks5://127.0.0.1:1080 --webrtc-ip-handling-policy=disable_non_proxied_udp"
+	app, dataDir, bin := newNativeTestApp(t)
+	log := installDailyBrowser(t, bin)
+	before := snapshotDir(t, dataDir)
+	profile, err := app.NativeProfileCreate("chrome", "Default", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	profile.ProxyId, profile.ProxyConfig = "", "socks5://127.0.0.1:1080"
+	if _, err := app.BrowserInstanceStart(profile.ProfileId); err != nil {
+		t.Fatal(err)
+	}
+	if got := log(); got != "open --profile-directory=Default"+proxyArgs+"\n" {
+		t.Errorf("应当让浏览器走代理，并限制 WebRTC: %q", got)
+	}
+	// 虚拟分组换节点时会重启实例，用户平时使用的浏览器不能自动关掉重开。
+	if !app.muxIsNative(profile.ProfileId) || app.muxIsNative("普通实例") {
+		t.Error("应当能认出原生模式的实例")
+	}
+	if ok, err := app.BrowserInstanceOpenUrl(profile.ProfileId, "https://example.com"); !ok || err != nil {
+		t.Fatal(err)
+	}
+	for deadline := time.Now().Add(3 * time.Second); strings.Count(log(), "open") < 2 && time.Now().Before(deadline); {
+		time.Sleep(50 * time.Millisecond)
+	}
+	if !strings.HasSuffix(log(), "open --profile-directory=Default"+proxyArgs+" https://example.com\n") {
+		t.Errorf("再打开网址时也要带上代理: %q", log())
+	}
+	if _, err := app.BrowserInstanceStop(profile.ProfileId); err != nil {
+		t.Fatal(err)
+	}
+	assertUntouched(t, dataDir, before)
 }

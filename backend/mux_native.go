@@ -209,8 +209,11 @@ func (a *App) muxCheckNativeControl(profileID string) error {
 }
 
 // ExplicitTargetOnly 实现 launchcode.ExplicitTargetPolicy。
-func (a *App) ExplicitTargetOnly(profileId string) bool {
-	_, ok, err := a.muxNativeProfile(profileId)
+func (a *App) ExplicitTargetOnly(profileId string) bool { return a.muxIsNative(profileId) }
+
+// muxIsNative 判断是不是原生模式的实例。读不到设置时也返回 true，按更谨慎的方式处理。
+func (a *App) muxIsNative(profileID string) bool {
+	_, ok, err := a.muxNativeProfile(profileID)
 	return ok || err != nil
 }
 
@@ -225,8 +228,24 @@ func (a *App) muxStartNative(input browserStartInput, profile *BrowserProfile, s
 		return profile, err
 	}
 	launch := native.Launch{UserDir: settings.UserDir, URLs: input.StartURLs}
+	var bridge profileProxyBridgeRef
+	if input.hasTemporaryProxy() || nativeProfileUsesProxy(profile) {
+		server, ref, _, err := a.resolveBrowserStartProxy(input, profile)
+		if err != nil {
+			return profile, err
+		}
+		if bridge = ref; server != "direct://" {
+			launch.ProxyServer = server
+		}
+	}
+	// 启动成功后代理归实例所有，停止时释放；没有启动成功就在这里释放。
+	defer func() {
+		if !profile.Running {
+			a.releaseProxyBridgeRef(bridge)
+		}
+	}()
 	if settings.AllowControl {
-		return a.muxStartControlledNative(input, profile, item, launch)
+		return a.muxStartControlledNative(input, profile, item, launch, bridge)
 	}
 
 	path, args, env := item.Build(launch)
@@ -255,7 +274,8 @@ func (a *App) muxStartNative(input browserStartInput, profile *BrowserProfile, s
 	a.markProfileLastLaunchArgsLocked(profile, args)
 	a.markProfileRunningLocked(profile.ProfileId, profile, cmd, cmd.Process.Pid, 0, false, "")
 	a.setBrowserProcessMonitorLocked(profile.ProfileId, monitor)
-	logger.New("Browser").Info("打开本机浏览器", logger.F("profile_id", profile.ProfileId), logger.F("browser", item.ID), logger.F("pid", cmd.Process.Pid))
+	a.bindProfileProxyBridge(profile.ProfileId, bridge)
+	logger.New("Browser").Info("打开本机浏览器", logger.F("profile_id", profile.ProfileId), logger.F("browser", item.ID), logger.F("pid", cmd.Process.Pid), logger.F("proxy", launch.ProxyServer))
 	a.emitBrowserInstanceStarted(profile, false)
 	go a.waitBrowserProcess(profile.ProfileId, monitor)
 	return profile, nil
@@ -274,10 +294,6 @@ func (a *App) muxCheckNativeStart(input browserStartInput, profile *BrowserProfi
 	}
 	if input.RejectExistingRuntime {
 		return native.Browser{}, fmt.Errorf("原生模式的登录状态属于本机浏览器，不能随实例导出或导入")
-	}
-	if input.hasTemporaryProxy() || nativeProfileUsesProxy(profile) {
-		// 用户以为走了代理、实际没有，会暴露真实 IP，所以直接拒绝。
-		return native.Browser{}, fmt.Errorf("原生模式使用浏览器自己的网络设置，这里绑定的代理不会生效，请先改成直连")
 	}
 	item, _, err := findNativeUser(settings.Browser, settings.UserDir)
 	if err != nil {
@@ -303,6 +319,7 @@ func nativeInUse(item native.Browser, profile *BrowserProfile) bool {
 	return item.InUse()
 }
 
+// nativeProfileUsesProxy 表示实例绑定了代理。没有绑定时什么都不加，沿用浏览器和系统自己的网络设置。
 func nativeProfileUsesProxy(profile *BrowserProfile) bool {
 	isDirect := func(value, direct string) bool {
 		value = strings.TrimSpace(value)
@@ -313,7 +330,7 @@ func nativeProfileUsesProxy(profile *BrowserProfile) bool {
 }
 
 // muxStartControlledNative 打开时带上调试端口，之后的等待就绪和状态管理与普通实例相同。
-func (a *App) muxStartControlledNative(input browserStartInput, profile *BrowserProfile, item native.Browser, launch native.Launch) (*BrowserProfile, error) {
+func (a *App) muxStartControlledNative(input browserStartInput, profile *BrowserProfile, item native.Browser, launch native.Launch, bridge profileProxyBridgeRef) (*BrowserProfile, error) {
 	port, err := nextAvailablePort()
 	if err != nil {
 		err = fmt.Errorf("实例启动失败：分配调试端口失败：%w", err)
@@ -329,6 +346,7 @@ func (a *App) muxStartControlledNative(input browserStartInput, profile *Browser
 		profile: profile, chromeBinaryPath: path, processEnv: env, userDataDir: placeholder, args: args,
 		assignedDebugPort: port, startReadyTimeout: readyTimeout, startStableWindow: stableWindow,
 		maxStartAttempts: attempts, totalReadyTimeout: time.Duration(attempts) * readyTimeout,
+		effectiveProxy: launch.ProxyServer, acquiredProxyBridge: bridge,
 	})
 }
 
@@ -342,7 +360,14 @@ func (a *App) muxOpenNativeWindow(profile *browser.Profile, urls []string) (hand
 	if err != nil {
 		return true, err
 	}
-	path, args, env := item.Build(native.Launch{UserDir: settings.UserDir, URLs: urls})
+	// 浏览器如果恰好已经退出，这里会重新打开它，所以要带上同样的代理，不能变成直连。
+	proxyServer := ""
+	for _, arg := range profile.LastLaunchArgs {
+		if value, ok := strings.CutPrefix(arg, "--proxy-server="); ok {
+			proxyServer = value
+		}
+	}
+	path, args, env := item.Build(native.Launch{UserDir: settings.UserDir, URLs: urls, ProxyServer: proxyServer})
 	cmd := exec.Command(path, args...)
 	cmd.Env = env
 	if err := cmd.Start(); err != nil {
