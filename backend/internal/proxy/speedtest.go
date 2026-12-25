@@ -132,7 +132,8 @@ func lightHTTPDelayTestWithConnector(
 			)
 			continue
 		}
-		if speedTestStatusOK(statusCode, cfg) {
+		statusErr := speedTestStatusError(testURL, statusCode, cfg)
+		if statusErr == nil {
 			log.Info("代理测速成功",
 				logger.F("proxy_id", proxyId),
 				logger.F("engine", engine),
@@ -142,7 +143,7 @@ func lightHTTPDelayTestWithConnector(
 			)
 			return TestResult{ProxyId: proxyId, Ok: true, LatencyMs: latency, Engine: engine}
 		}
-		lastErr = fmt.Errorf("HTTP %d", statusCode)
+		lastErr = statusErr
 		log.Warn("代理测速状态码不符合预期",
 			logger.F("proxy_id", proxyId),
 			logger.F("engine", engine),
