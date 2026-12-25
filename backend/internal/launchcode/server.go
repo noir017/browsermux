@@ -227,7 +227,7 @@ func listenerPort(ln net.Listener) (int, error) {
 	return port, nil
 }
 
-// Stop 优雅关闭（5 秒超时）
+// Stop 优雅关闭，等 5 秒后断开仍未结束的连接
 func (s *LaunchServer) Stop() error {
 	s.mu.Lock()
 	srv := s.server
@@ -245,6 +245,10 @@ func (s *LaunchServer) Stop() error {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		stopErr = srv.Shutdown(ctx)
 		cancel()
+		if errors.Is(stopErr, context.DeadlineExceeded) {
+			// MCP 事件流这类长连接不会自己结束，到时间就断开，不算停止失败。
+			stopErr = srv.Close()
+		}
 		if errors.Is(stopErr, net.ErrClosed) {
 			stopErr = nil
 		}

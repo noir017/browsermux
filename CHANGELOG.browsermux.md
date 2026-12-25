@@ -29,3 +29,4 @@
 - 安全：本地接口（`/api/*`、CDP 入口、`/mcp`）拒绝网页发来的请求。以前没有开启 API Key 时，在浏览器里打开一个恶意网页，就可能被它新建实例、带任意参数启动浏览器。curl、脚本、Playwright 不受影响。**有正文的请求现在必须带 `Content-Type: application/json`**，用 curl 的 `-d` 又没写类型的要补上 `-H 'Content-Type: application/json'`。
 - 安全：`/api/*` 和 CDP 入口也检查 `Host`，和 `/mcp` 一样只接受本机地址，防止恶意网站通过 DNS rebinding 读走实例和标签页。**经端口转发（容器 relay、`ssh -R`）访问这些接口时，要把对外地址写进 `mcp.allowed_hosts`**，否则返回 403；已经为 `/mcp` 配置过的不用再改。
 - 安全：`launch_server.auth.enabled` 为 `true` 但 `api_key` 为空时，拒绝所有请求并说明原因。以前等于没开鉴权，只在日志里有一行警告。
+- 修复：有 MCP 客户端连着时开关 MCP、改端口或重置设置，本地接口会整个停掉。现在等 5 秒后断开旧连接并正常重启，客户端重新连接即可。
