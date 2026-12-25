@@ -11,7 +11,7 @@
 9 backend/app_instance_runtime_recovery.go
 13 backend/app_instance_start.go
 8 backend/app_instance_start_execute.go
-8 backend/app_instance_start_prepare.go
+10 backend/app_instance_start_prepare.go
 4 backend/app_instance_start_silent.go
 8 backend/app_launch_server_settings.go
 9 backend/app_launchcode.go
