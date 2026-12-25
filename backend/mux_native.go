@@ -326,7 +326,8 @@ func nativeProfileUsesProxy(profile *BrowserProfile) bool {
 		return value == "" || strings.EqualFold(value, direct)
 	}
 	return !isDirect(profile.ProxyId, temporaryDirectProxyID) || !isDirect(profile.ProxyConfig, "direct://") ||
-		strings.TrimSpace(profile.ProxyGroupName) != ""
+		strings.TrimSpace(profile.ProxyGroupName) != "" ||
+		strings.TrimSpace(profile.ProxyBindError) != "" // 选过的代理被删除了，还没有重新选择
 }
 
 // muxStartControlledNative 打开时带上调试端口，之后的等待就绪和状态管理与普通实例相同。
