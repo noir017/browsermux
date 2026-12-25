@@ -102,3 +102,42 @@ func TestRejectsNonLocalhostHostHeader(t *testing.T) {
 		t.Errorf("status = %d, want 403 for a non-localhost Host header", response.StatusCode)
 	}
 }
+
+// TestSessionsShareOneServer 确认所有会话共用一份工具注册。每个会话各注册一遍要多占
+// 1 到 2 MB，不主动结束会话的客户端半小时内就能攒出上 GB。
+func TestSessionsShareOneServer(t *testing.T) {
+	provider := &fakeProvider{profiles: []browser.Profile{{ProfileId: "p1", ProfileName: "test"}}}
+	server := New(provider, "test")
+	front := httptest.NewServer(server.Handler(Options{}))
+	t.Cleanup(front.Close)
+
+	first := connectOverHTTP(t, front.URL)
+	second := connectOverHTTP(t, front.URL)
+	if first.ID() == second.ID() {
+		t.Fatalf("两个客户端拿到了同一个会话 %q", first.ID())
+	}
+	// 客户端连接时会先发一个探测请求，所以会话数可能比客户端多，只看这两个在不在。
+	shared := func(id string) bool {
+		for session := range server.MCPServer().Sessions() {
+			if session.ID() == id {
+				return true
+			}
+		}
+		return false
+	}
+	if !shared(first.ID()) || !shared(second.ID()) {
+		t.Fatal("两个会话应该在同一个服务上")
+	}
+
+	// 一个会话结束后要从共用的服务上移除，也不影响另一个。
+	id := first.ID()
+	if err := first.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if shared(id) {
+		t.Fatal("会话结束后还留在共用的服务上，会一直占内存")
+	}
+	if result := callTool(t, second, "ant_instance_list", map[string]any{}); result.IsError {
+		t.Fatalf("另一个会话结束后调用失败: %s", contentText(result))
+	}
+}

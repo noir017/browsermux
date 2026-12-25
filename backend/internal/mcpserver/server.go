@@ -44,10 +44,9 @@ type Provider interface {
 	PageProvider
 }
 
-// Server 持有 MCP 协议层与能力提供方。
+// Server 持有 MCP 协议层。
 type Server struct {
-	provider Provider
-	version  string
+	mcp *mcp.Server
 }
 
 // New 创建 MCP 服务。version 会在 initialize 握手里上报给客户端。
@@ -55,25 +54,14 @@ func New(provider Provider, version string) *Server {
 	if version == "" {
 		version = "unknown"
 	}
-	return &Server{provider: provider, version: version}
-}
-
-// buildMCPServer 构造一个注册好全部工具的 *mcp.Server。
-//
-// 每个 HTTP 会话都会调用一次：SDK 的 session 状态挂在 *mcp.Server 上，
-// 复用同一个实例会让并发会话互相干扰。工具注册本身是纯内存操作，开销可忽略。
-func (s *Server) buildMCPServer() *mcp.Server {
-	srv := mcp.NewServer(&mcp.Implementation{
-		Name:    ServerName,
-		Version: s.version,
-	}, nil)
-
-	registerInstanceTools(srv, s.provider)
-	registerAutomationTools(srv, s.provider)
-	registerProxyTools(srv, s.provider)
-	registerPageTools(srv, s.provider)
-
-	return srv
+	// 只注册一次，所有会话共用：会话状态由 SDK 按会话保存，每个会话各注册一遍
+	// 要多占 1 到 2 MB，直到空闲超时才释放。
+	srv := mcp.NewServer(&mcp.Implementation{Name: ServerName, Version: version}, nil)
+	registerInstanceTools(srv, provider)
+	registerAutomationTools(srv, provider)
+	registerProxyTools(srv, provider)
+	registerPageTools(srv, provider)
+	return &Server{mcp: srv}
 }
 
 // Options 控制 MCP 传输层行为。
@@ -87,7 +75,7 @@ type Options struct {
 // 它自己不检查 Host 和请求来源，由 LaunchServer 对所有路径统一检查（request_guard.go）。
 func (s *Server) Handler(opts Options) http.Handler {
 	return mcp.NewStreamableHTTPHandler(
-		func(*http.Request) *mcp.Server { return s.buildMCPServer() },
+		func(*http.Request) *mcp.Server { return s.mcp },
 		&mcp.StreamableHTTPOptions{
 			Stateless:      opts.Stateless,
 			SessionTimeout: sessionTimeout,
@@ -99,7 +87,7 @@ func (s *Server) Handler(opts Options) http.Handler {
 
 // MCPServer 暴露底层 *mcp.Server，供 stdio 传输和测试直接使用。
 func (s *Server) MCPServer() *mcp.Server {
-	return s.buildMCPServer()
+	return s.mcp
 }
 
 // ToolCount 返回对外暴露的工具数量，供设置页展示。
