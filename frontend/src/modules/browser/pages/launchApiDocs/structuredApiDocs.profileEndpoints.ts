@@ -181,7 +181,7 @@ export const PROFILE_API_ENDPOINT_DOCS: StructuredApiEndpointDoc[] = [
       { code: '404', description: '实例不存在。' },
     ],
     notes: [
-      '整份更新，不是 patch。',
+      '整份更新，不是 patch。没有带 userDataDir 时继续用原来的数据目录。',
       'profile.proxyId 与 profile.proxyConfig 同时传时，优先使用 proxyId 对应的代理池节点。',
       '若 proxyId 无效：提供 proxyConfig 则按自定义代理保存；未提供 proxyConfig 则返回 400。',
     ],

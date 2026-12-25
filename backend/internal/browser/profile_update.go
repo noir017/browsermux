@@ -31,7 +31,7 @@ func (m *Manager) Update(profileId string, input ProfileInput) (*Profile, error)
 	}
 
 	profile.ProfileName = input.ProfileName
-	profile.UserDataDir = input.UserDataDir
+	profile.UserDataDir = keepUserDataDir(current, input.UserDataDir)
 	profile.CoreId = normalizeProfileCoreID(input.CoreId)
 	profile.RestoreLastSession = NormalizeRestoreLastSessionMode(input.RestoreLastSession)
 	profile.FingerprintArgs = m.upgradeLegacyMinimalFingerprintArgsForProfile(profile.CoreId, input.FingerprintArgs)

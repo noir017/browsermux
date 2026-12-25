@@ -232,7 +232,7 @@ func matchesKeyword(item browser.Profile, keyword string) bool {
 // 需要调整时应通过 GUI 或直接改配置。
 type InstanceConfig struct {
 	ProfileName   string   `json:"profileName" jsonschema:"实例名称"`
-	UserDataDir   string   `json:"userDataDir,omitempty" jsonschema:"用户数据目录，相对路径基于数据根目录，不能和其他实例重复或互相包含；留空自动生成"`
+	UserDataDir   string   `json:"userDataDir,omitempty" jsonschema:"用户数据目录，相对路径基于数据根目录，不能和其他实例重复或互相包含；创建时留空自动生成，更新时留空继续用原来的目录"`
 	CoreID        string   `json:"coreId,omitempty" jsonschema:"浏览器内核 ID，留空使用默认内核"`
 	ProxyID       string   `json:"proxyId,omitempty" jsonschema:"绑定的代理节点 ID；更新使用动态代理或本地代理的实例时留空，保持原来的代理方式"`
 	GroupID       string   `json:"groupId,omitempty" jsonschema:"所属分组 ID"`
@@ -284,7 +284,7 @@ type createInstanceOutput struct {
 
 type updateInstanceInput struct {
 	Selector   Selector       `json:"selector" jsonschema:"要更新的实例"`
-	Config     InstanceConfig `json:"config" jsonschema:"新的实例配置。注意这是整体替换，未填写的字段会被清空；这里没有列出的配置（指纹参数、启动参数、代理模式等）保持不变"`
+	Config     InstanceConfig `json:"config" jsonschema:"新的实例配置。注意这是整体替换，未填写的字段会被清空，用户数据目录除外；这里没有列出的配置（指纹参数、启动参数、代理模式等）保持不变"`
 	LaunchCode string         `json:"launchCode,omitempty" jsonschema:"自定义快捷启动码，留空保持不变"`
 }
 

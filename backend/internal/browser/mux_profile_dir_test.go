@@ -195,3 +195,28 @@ func TestSharedDirDoesNotBlockOldProfiles(t *testing.T) {
 		t.Errorf("回收站里的实例不应该占着目录: %v", err)
 	}
 }
+
+// 接口和 MCP 修改实例时常常不带目录，编辑页里也可以清空。这时要继续用原来的数据，不能换成空目录。
+func TestUpdateWithoutUserDataDirKeepsData(t *testing.T) {
+	for _, dir := range []string{"origin", filepath.Join(t.TempDir(), "绝对路径"), ""} {
+		manager, dao := newMuxTestManager(t)
+		profile := createMuxTestProfile(t, manager)
+		profile.UserDataDir = dir
+		if err := dao.Upsert(profile); err != nil {
+			t.Fatal(err)
+		}
+		before := manager.ResolveUserDataDir(profile)
+		input := muxChangedInput
+		input.UserDataDir = "  "
+		if _, err := manager.Update(profile.ProfileId, input); err != nil {
+			t.Fatal(err)
+		}
+		stored, err := dao.GetById(profile.ProfileId)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if after := manager.ResolveUserDataDir(stored); after != before || stored.ProfileName != input.ProfileName {
+			t.Errorf("目录从 %s 变成了 %s，名称 %s", before, after, stored.ProfileName)
+		}
+	}
+}

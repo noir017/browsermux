@@ -62,9 +62,17 @@ func (m *Manager) checkUserDataDir(current *Profile, userDataDir string) error {
 		others = append(others, profile)
 	}
 	if conflict := m.userDataDirConflict(current.ProfileId, dir, others); conflict != "" {
-		return fmt.Errorf("用户数据目录不能用：%s 与%s重复或互相包含，删除其中一个时会丢掉另一个的数据。请换一个目录，或留空自动生成", userDataDir, conflict)
+		return fmt.Errorf("用户数据目录不能用：%s 与%s重复或互相包含，删除其中一个时会丢掉另一个的数据。请换一个目录，或者留空", userDataDir, conflict)
 	}
 	return nil
+}
+
+// keepUserDataDir 返回修改后的目录。没有给目录时继续用原来的：清空等于换成新的空目录，登录状态像全没了。
+func keepUserDataDir(current *Profile, userDataDir string) string {
+	if strings.TrimSpace(userDataDir) == "" {
+		return current.UserDataDir
+	}
+	return userDataDir
 }
 
 // deleteOwnUserDataDir 删除实例的数据目录。还有别的实例（包括回收站里的）或程序自己在用时留下，并记进审计日志。

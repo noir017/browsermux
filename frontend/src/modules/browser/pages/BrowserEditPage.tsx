@@ -793,12 +793,12 @@ export function BrowserEditPage() {
           <FormItem label="配置名称" required>
             <Input value={formData.profileName} onChange={e => handleChange('profileName', e.target.value)} placeholder="请输入配置名称" />
           </FormItem>
-          <FormItem label="用户数据目录（留空自动生成）">
+          <FormItem label={isCreate ? '用户数据目录（留空自动生成）' : '用户数据目录（留空继续用原来的）'}>
             <div className="flex gap-2">
               <Input
                 value={formData.userDataDir}
                 onChange={e => handleChange('userDataDir', e.target.value)}
-                placeholder="留空自动生成"
+                placeholder={isCreate ? '留空自动生成' : '留空继续用原来的'}
                 className="flex-1"
               />
               <Button variant="secondary" size="sm" onClick={handleOpenUserDataDir} title="在资源管理器中打开">
