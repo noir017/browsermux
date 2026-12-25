@@ -118,6 +118,9 @@ func (a *App) startBrowserInstanceWithInput(input browserStartInput) (*BrowserPr
 		return profile, err
 	}
 
+	if native, ok, err := a.muxNativeProfile(profile.ProfileId); ok || err != nil {
+		return a.muxStartNative(input, profile, native, err)
+	}
 	plan, err := a.prepareBrowserStartPlan(input, profile)
 	if err == errBrowserStartHandledByRecoveredRuntime {
 		a.emitBrowserInstanceStarted(profile, true)

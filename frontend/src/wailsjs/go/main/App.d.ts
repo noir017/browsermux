@@ -376,6 +376,8 @@ export function DownloadAppUpdateWithProxy(arg1:string,arg2:string,arg3:string):
 
 export function DownloadAppUpdateWithProxySelection(arg1:string,arg2:string,arg3:string,arg4:string):Promise<void>;
 
+export function ExplicitTargetOnly(arg1:string):Promise<boolean>;
+
 export function FetchRemoteAuthorProfile(arg1:string,arg2:number):Promise<Record<string, any>>;
 
 export function ForceQuit():Promise<void>;
@@ -419,6 +421,14 @@ export function InstallAutomationRuntime():Promise<Record<string, any>>;
 export function ListGroups():Promise<Array<browser.GroupWithCount>>;
 
 export function MoveInstancesToGroup(arg1:Array<string>,arg2:string):Promise<void>;
+
+export function NativeBrowsers():Promise<backend.NativeBrowserList>;
+
+export function NativeProfileCreate(arg1:string,arg2:string,arg3:boolean):Promise<browser.Profile>;
+
+export function NativeProfileSetControl(arg1:string,arg2:boolean):Promise<void>;
+
+export function NativeProfiles():Promise<Array<backend.NativeProfile>>;
 
 export function NotifyPendingAppUpdate():Promise<void>;
 

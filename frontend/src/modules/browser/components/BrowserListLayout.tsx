@@ -7,6 +7,7 @@ import type { TableColumn } from '../../../shared/components/Table'
 import type { BrowserCore, BrowserCoreInput, BrowserGroupWithCount, BrowserProxy, BrowserSettings } from '../types'
 import { InstanceFilterBar } from './InstanceFilterBar'
 import type { InstanceFilters } from './InstanceFilterBar'
+import { NativeBrowserButton } from '../../../mux/native'
 
 export type BrowserViewMode = 'card' | 'table'
 
@@ -98,6 +99,7 @@ export function BrowserListHeader({
           <Button variant="secondary" size="sm" onClick={onImportProfiles} loading={importingProfiles}>
             <Upload className="w-4 h-4" />导入实例
           </Button>
+          <NativeBrowserButton onAdded={onRefresh} />
           <Link to="/system/backup">
             <Button variant="secondary" size="sm" title="打开全局备份与恢复">
               <Archive className="w-4 h-4" />全局备份

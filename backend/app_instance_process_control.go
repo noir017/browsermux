@@ -6,6 +6,8 @@ import (
 	stdruntime "runtime"
 	"strings"
 	"time"
+
+	"ant-chrome/mux/native"
 )
 
 func (a *App) stopBrowserProcess(cmd *exec.Cmd) error {
@@ -15,6 +17,10 @@ func (a *App) stopBrowserProcess(cmd *exec.Cmd) error {
 func (a *App) stopProcessCmd(cmd *exec.Cmd) error {
 	if cmd == nil || cmd.Process == nil {
 		return nil
+	}
+
+	if native.Owns(cmd) {
+		return native.Close(cmd, muxNativeCloseTimeout, isProcessAlive)
 	}
 
 	if stdruntime.GOOS == "windows" {

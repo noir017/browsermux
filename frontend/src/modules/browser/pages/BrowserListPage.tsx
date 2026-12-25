@@ -15,6 +15,7 @@ import { useBrowserListSettings } from './browserList/useBrowserListSettings'
 import { useBrowserListData } from './browserList/useBrowserListData'
 import { useBrowserProfileActions } from './browserList/useBrowserProfileActions'
 import { warmupProfileProxyBeforeStart } from '../utils/proxyWarmup'
+import { isProfileReady } from '../../../mux/native'
 import { ProfilePackagePasswordModal } from '../../backup/components/ProfilePackagePasswordModal'
 import {
   copyBrowserProfile,
@@ -215,7 +216,7 @@ export function BrowserListPage() {
         if (!startedProfile?.running) {
           failed++
           failureMessages.push(`${profile.profileName}：实例未进入运行状态。`)
-        } else if (!startedProfile.debugReady) {
+        } else if (!isProfileReady(startedProfile)) {
           pending++
           pendingMessages.push(`${profile.profileName}：${startedProfile.runtimeWarning || '浏览器已打开，正在后台接管。'}`)
         } else if (startedProfile.debugPort <= 0) {

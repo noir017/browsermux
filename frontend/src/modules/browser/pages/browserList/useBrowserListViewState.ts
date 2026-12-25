@@ -2,6 +2,7 @@
 import type { BrowserCore, BrowserProfile } from '../../types'
 import { EMPTY_FILTERS, type InstanceFilters } from '../../components/InstanceFilterBar'
 import type { BrowserViewMode } from '../../components/BrowserListLayout'
+import { isProfileReady, nativeLabelOf, useNativeProfiles } from '../../../../mux/native'
 
 export const resolveProfileStatus = (running: boolean, debugReady: boolean, starting: boolean, stopping: boolean, lastError = '') => {
   if (starting) {
@@ -81,7 +82,9 @@ export function useBrowserListDerived(
     return cores.find(core => core.isDefault) || cores[0] || null
   }, [cores])
 
+  useNativeProfiles()
   const resolveProfileCore = (profile: BrowserProfile) => {
+    if (nativeLabelOf(profile.profileId)) return null
     const coreId = (profile.coreId || '').trim()
     if (coreId && !/^default$/i.test(coreId)) {
       return cores.find(core => core.coreId === coreId) || null
@@ -95,6 +98,8 @@ export function useBrowserListDerived(
       return resolvedCore.coreName
     }
 
+    const nativeLabel = nativeLabelOf(profile.profileId)
+    if (nativeLabel) return nativeLabel
     const coreId = (profile.coreId || '').trim()
     if (!coreId || /^default$/i.test(coreId)) {
       return '使用默认内核'
@@ -107,7 +112,7 @@ export function useBrowserListDerived(
   const isProfileBusy = (profileId: string) => isProfileStarting(profileId) || isProfileStopping(profileId)
 
   const getProfileStatus = (profile: BrowserProfile) => (
-    resolveProfileStatus(profile.running, profile.debugReady, isProfileStarting(profile.profileId), isProfileStopping(profile.profileId), profile.lastError)
+    resolveProfileStatus(profile.running, isProfileReady(profile), isProfileStarting(profile.profileId), isProfileStopping(profile.profileId), profile.lastError)
   )
 
   const filteredProfiles = useMemo(() => {

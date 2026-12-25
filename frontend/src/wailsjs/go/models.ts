@@ -1057,6 +1057,113 @@ export namespace backend {
 	        this.partitionKey = source["partitionKey"];
 	    }
 	}
+	export class NativeBrowserUser {
+	    dir: string;
+	    name: string;
+	    email: string;
+	    profileId: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new NativeBrowserUser(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.dir = source["dir"];
+	        this.name = source["name"];
+	        this.email = source["email"];
+	        this.profileId = source["profileId"];
+	    }
+	}
+	export class NativeBrowser {
+	    id: string;
+	    name: string;
+	    running: boolean;
+	    users: NativeBrowserUser[];
+	
+	    static createFrom(source: any = {}) {
+	        return new NativeBrowser(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.name = source["name"];
+	        this.running = source["running"];
+	        this.users = this.convertValues(source["users"], NativeBrowserUser);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class NativeBrowserList {
+	    controllable: boolean;
+	    browsers: NativeBrowser[];
+	
+	    static createFrom(source: any = {}) {
+	        return new NativeBrowserList(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.controllable = source["controllable"];
+	        this.browsers = this.convertValues(source["browsers"], NativeBrowser);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	
+	export class NativeProfile {
+	    profileId: string;
+	    browser: string;
+	    browserName: string;
+	    userDir: string;
+	    allowControl: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new NativeProfile(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.profileId = source["profileId"];
+	        this.browser = source["browser"];
+	        this.browserName = source["browserName"];
+	        this.userDir = source["userDir"];
+	        this.allowControl = source["allowControl"];
+	    }
+	}
 	export class ProfilePackageExportOptions {
 	    portableSessionPassword?: string;
 	

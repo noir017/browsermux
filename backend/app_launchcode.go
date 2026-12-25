@@ -9,11 +9,17 @@ import (
 
 // StartInstance 实现 launchcode.BrowserStarter 接口
 func (a *App) StartInstance(profileId string) (*browser.Profile, error) {
+	if err := a.muxCheckNativeControl(profileId); err != nil {
+		return nil, err
+	}
 	return a.BrowserInstanceStart(profileId)
 }
 
 // StartInstanceWithParams 实现 launchcode.BrowserStarterWithParams 接口
 func (a *App) StartInstanceWithParams(profileId string, params launchcode.LaunchRequestParams) (*browser.Profile, error) {
+	if err := a.muxCheckNativeControl(profileId); err != nil {
+		return nil, err
+	}
 	if params.Background {
 		return a.browserInstanceStartSilentInternal(profileId, params.LaunchArgs, params.StartURLs, params.SkipDefaultStartURLs, false, params.ProxyId, params.ProxyConfig)
 	}
@@ -28,6 +34,9 @@ func (a *App) StatusInstance(profileId string) (*browser.Profile, error) {
 
 // StopInstance 实现 launchcode.BrowserStopper 接口
 func (a *App) StopInstance(profileId string) (*browser.Profile, error) {
+	if err := a.muxCheckNativeControl(profileId); err != nil {
+		return nil, err
+	}
 	return a.BrowserInstanceStop(profileId)
 }
 

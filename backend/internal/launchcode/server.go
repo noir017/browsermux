@@ -284,7 +284,7 @@ func (s *LaunchServer) SetActiveProfile(profile *browser.Profile) {
 		return
 	}
 	// /cdp/<实例> 拉起实例时，App 层的启动流程也会调到这里；按实例挡掉，不改 "/" 的绑定。
-	if s.cdpProfiles.activationHeld(profile.ProfileId) {
+	if s.cdpProfiles.activationHeld(profile.ProfileId) || s.explicitTargetOnly(profile.ProfileId) {
 		return
 	}
 

@@ -9,6 +9,7 @@ BrowserMux 是基于 [Ant Browser](https://github.com/black-ant/Ant-Browser) 的
 | 功能 | 说明 |
 | --- | --- |
 | 多种内核 | 每个实例可选 `fingerprint-chromium`、[Cloak](https://github.com/CloakHQ/CloakBrowser)、[Clearcote](https://github.com/clearcotelabs/clearcote-browser) 或原版 Chromium、Chrome；加一份描述文件就能接入别的内核，见 [docs/kernels.md](docs/kernels.md) |
+| 原生模式 | 直接打开本机的 Chrome、Edge，使用原来的数据，和平时打开一样，见 [docs/native-browser.md](docs/native-browser.md) |
 | 内核能力检测 | 新内核会自动检测支持哪些功能，不支持的提前回退或说明原因 |
 | 网页管理页 | 在普通浏览器里使用全部功能，另有不需要桌面环境的服务端版，见 [docs/web-ui.md](docs/web-ui.md) |
 | MCP 服务 | Claude Code、Cursor 等 AI 客户端可直接管理实例、操作页面、运行脚本，见 [docs/mcp-server.md](docs/mcp-server.md) |

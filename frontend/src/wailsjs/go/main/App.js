@@ -734,6 +734,10 @@ export function DownloadAppUpdateWithProxySelection(arg1, arg2, arg3, arg4) {
   return window['go']['main']['App']['DownloadAppUpdateWithProxySelection'](arg1, arg2, arg3, arg4);
 }
 
+export function ExplicitTargetOnly(arg1) {
+  return window['go']['main']['App']['ExplicitTargetOnly'](arg1);
+}
+
 export function FetchRemoteAuthorProfile(arg1, arg2) {
   return window['go']['main']['App']['FetchRemoteAuthorProfile'](arg1, arg2);
 }
@@ -820,6 +824,22 @@ export function ListGroups() {
 
 export function MoveInstancesToGroup(arg1, arg2) {
   return window['go']['main']['App']['MoveInstancesToGroup'](arg1, arg2);
+}
+
+export function NativeBrowsers() {
+  return window['go']['main']['App']['NativeBrowsers']();
+}
+
+export function NativeProfileCreate(arg1, arg2, arg3) {
+  return window['go']['main']['App']['NativeProfileCreate'](arg1, arg2, arg3);
+}
+
+export function NativeProfileSetControl(arg1, arg2) {
+  return window['go']['main']['App']['NativeProfileSetControl'](arg1, arg2);
+}
+
+export function NativeProfiles() {
+  return window['go']['main']['App']['NativeProfiles']();
 }
 
 export function NotifyPendingAppUpdate() {

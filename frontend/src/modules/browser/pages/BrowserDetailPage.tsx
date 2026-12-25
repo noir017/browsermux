@@ -15,6 +15,7 @@ import {
   stopBrowserInstance,
 } from '../api'
 import { CookieManagerCard } from '../components/CookieManagerCard'
+import { isProfileReady, useNativeProfiles } from '../../../mux/native'
 import { SnapshotTab } from '../components/SnapshotTab'
 import { resolveActionErrorMessage, resolveActionFeedback } from '../utils/actionErrors'
 import { warmupProfileProxyBeforeStart } from '../utils/proxyWarmup'
@@ -42,6 +43,7 @@ const TABS: { key: TabKey; label: string }[] = [
 
 export function BrowserDetailPage() {
   const { id } = useParams()
+  useNativeProfiles()
   const [profile, setProfile] = useState<BrowserProfile | null>(null)
   const [tabs, setTabs] = useState<BrowserTab[]>([])
   const [targetUrl, setTargetUrl] = useState('https://example.com')
@@ -139,7 +141,7 @@ export function BrowserDetailPage() {
       if (startedProfile) {
         setProfile(startedProfile)
       }
-      if (startedProfile?.runtimeWarning || (startedProfile?.running && !startedProfile.debugReady)) {
+      if (startedProfile?.runtimeWarning || (startedProfile?.running && !isProfileReady(startedProfile))) {
         toast.warning(startedProfile.runtimeWarning || '浏览器窗口已启动，调试接口仍在后台接管。')
       }
     } catch (error: any) {
@@ -178,7 +180,7 @@ export function BrowserDetailPage() {
       if (restartedProfile) {
         setProfile(restartedProfile)
       }
-      if (restartedProfile?.runtimeWarning || (restartedProfile?.running && !restartedProfile.debugReady)) {
+      if (restartedProfile?.runtimeWarning || (restartedProfile?.running && !isProfileReady(restartedProfile))) {
         toast.warning(restartedProfile.runtimeWarning || '浏览器窗口已启动，调试接口仍在后台接管。')
       }
     } catch (error: any) {
@@ -203,7 +205,7 @@ export function BrowserDetailPage() {
   const isStopping = pendingAction === 'stopping'
   const isRestarting = pendingAction === 'restarting'
   const isBusy = pendingAction !== null
-  const runtimeStatus = resolveRuntimeStatus(profile.running, profile.debugReady, profile.lastError)
+  const runtimeStatus = resolveRuntimeStatus(profile.running, isProfileReady(profile), profile.lastError)
 
   return (
     <div className="space-y-4 animate-fade-in">

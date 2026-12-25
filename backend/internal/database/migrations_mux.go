@@ -20,6 +20,18 @@ var muxMigrations = []migration{
 			`ALTER TABLE browser_cores ADD COLUMN core_env TEXT NOT NULL DEFAULT '[]'`,
 		},
 	},
+	{
+		version: 10002,
+		desc:    "原生模式实例",
+		stmts: []string{
+			`CREATE TABLE IF NOT EXISTS mux_native_profiles (
+				profile_id    TEXT PRIMARY KEY,
+				browser       TEXT NOT NULL,
+				user_dir      TEXT NOT NULL,
+				allow_control INTEGER NOT NULL DEFAULT 0
+			)`,
+		},
+	},
 }
 
 func init() {

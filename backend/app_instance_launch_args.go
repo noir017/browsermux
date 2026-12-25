@@ -150,6 +150,9 @@ func (a *App) markProfileStoppedLocked(profileId string, profile *BrowserProfile
 }
 
 func (a *App) openBrowserWindowForRunningProfile(profile *BrowserProfile, extraLaunchArgs []string, startURLs []string) error {
+	if handled, err := a.muxOpenNativeWindow(profile, startURLs); handled {
+		return err
+	}
 	chromeBinaryPath, err := a.browserMgr.ResolveChromeBinary(profile)
 	if err != nil {
 		return err
