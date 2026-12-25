@@ -25,13 +25,13 @@ func registerPageNavigationTools(srv *mcp.Server, p PageProvider) {
 			"改页面的动作（goto/click/fill/press/select/hover/check）都会等页面稳定后再返回，" +
 			"并报告是否跳转（navigated）、DOM 是否变化（changed）。",
 		Annotations: mutating("页面导航"),
-	}, func(_ context.Context, _ *mcp.CallToolRequest, in gotoInput) (*mcp.CallToolResult, gotoOutput, error) {
+	}, func(ctx context.Context, _ *mcp.CallToolRequest, in gotoInput) (*mcp.CallToolResult, gotoOutput, error) {
 		args := in.apply(map[string]any{"url": strings.TrimSpace(in.URL)})
 		if waitUntil := strings.TrimSpace(in.WaitUntil); waitUntil != "" {
 			args["waitUntil"] = waitUntil
 		}
 
-		fail, out, payload := runPageAction(p, in.Selector, in.TimeoutMs, "goto", args)
+		fail, out, payload := runPageAction(ctx, p, in.Selector, in.TimeoutMs, "goto", args)
 		if fail != nil {
 			return fail, gotoOutput{pageOutput: out}, nil
 		}
@@ -47,7 +47,7 @@ func registerPageNavigationTools(srv *mcp.Server, p PageProvider) {
 		Name:        "ant_page_wait",
 		Description: "等元素出现或消失、URL 变化或加载完成；都不指定时按 timeoutMs 单纯等待。",
 		Annotations: readOnly("等待页面状态"),
-	}, func(_ context.Context, _ *mcp.CallToolRequest, in waitInput) (*mcp.CallToolResult, pageOutput, error) {
+	}, func(ctx context.Context, _ *mcp.CallToolRequest, in waitInput) (*mcp.CallToolResult, pageOutput, error) {
 		args := map[string]any{}
 		if element := strings.TrimSpace(in.Element); element != "" {
 			args["selector"] = element
@@ -62,7 +62,7 @@ func registerPageNavigationTools(srv *mcp.Server, p PageProvider) {
 			args["loadState"] = loadState
 		}
 
-		fail, out, _ := runPageAction(p, in.Selector, in.TimeoutMs, "waitFor", args)
+		fail, out, _ := runPageAction(ctx, p, in.Selector, in.TimeoutMs, "waitFor", args)
 		if fail != nil {
 			return fail, out, nil
 		}
@@ -74,7 +74,7 @@ func registerPageNavigationTools(srv *mcp.Server, p PageProvider) {
 		Description: "管理标签页：list 列出全部、new 新建、select 切换、close 关闭。" +
 			"切换后的页面操作都作用于新选中的标签页。",
 		Annotations: mutating("管理标签页"),
-	}, func(_ context.Context, _ *mcp.CallToolRequest, in tabsInput) (*mcp.CallToolResult, tabsOutput, error) {
+	}, func(ctx context.Context, _ *mcp.CallToolRequest, in tabsInput) (*mcp.CallToolResult, tabsOutput, error) {
 		op := strings.TrimSpace(in.Op)
 		if op == "" {
 			op = "list"
@@ -87,7 +87,7 @@ func registerPageNavigationTools(srv *mcp.Server, p PageProvider) {
 			args["url"] = url
 		}
 
-		result, err := pageCall(p, in.Selector, in.TimeoutMs, "tabs", args)
+		result, err := pageCall(ctx, p, in.Selector, in.TimeoutMs, "tabs", args)
 		if err != nil {
 			return toolError(err), tabsOutput{}, nil
 		}
@@ -113,7 +113,7 @@ func registerPageInteractionTools(srv *mcp.Server, p PageProvider) {
 		Name:        "ant_page_click",
 		Description: "点击元素。element 优先用 ant_page_snapshot 给的编号（如 e12）。",
 		Annotations: mutating("点击元素"),
-	}, func(_ context.Context, _ *mcp.CallToolRequest, in clickInput) (*mcp.CallToolResult, pageOutput, error) {
+	}, func(ctx context.Context, _ *mcp.CallToolRequest, in clickInput) (*mcp.CallToolResult, pageOutput, error) {
 		extra := map[string]any{}
 		if button := strings.TrimSpace(in.Button); button != "" {
 			extra["button"] = button
@@ -125,7 +125,7 @@ func registerPageInteractionTools(srv *mcp.Server, p PageProvider) {
 			extra["force"] = true
 		}
 
-		fail, out, _ := runPageAction(p, in.Selector, in.TimeoutMs, "click", in.apply(in.args(extra)))
+		fail, out, _ := runPageAction(ctx, p, in.Selector, in.TimeoutMs, "click", in.apply(in.args(extra)))
 		if fail != nil {
 			return fail, out, nil
 		}
@@ -136,7 +136,7 @@ func registerPageInteractionTools(srv *mcp.Server, p PageProvider) {
 		Name:        "ant_page_fill",
 		Description: "填写输入框，先清空再填。一次可传多个字段，整张表单一轮填完。",
 		Annotations: mutating("填写表单"),
-	}, func(_ context.Context, _ *mcp.CallToolRequest, in fillInput) (*mcp.CallToolResult, fillOutput, error) {
+	}, func(ctx context.Context, _ *mcp.CallToolRequest, in fillInput) (*mcp.CallToolResult, fillOutput, error) {
 		if len(in.Fields) == 0 {
 			return toolError(newInputError("fields 不能为空")), fillOutput{}, nil
 		}
@@ -154,7 +154,7 @@ func registerPageInteractionTools(srv *mcp.Server, p PageProvider) {
 			fields = append(fields, entry)
 		}
 
-		fail, out, payload := runPageAction(p, in.Selector, in.TimeoutMs, "fill", in.apply(map[string]any{"fields": fields}))
+		fail, out, payload := runPageAction(ctx, p, in.Selector, in.TimeoutMs, "fill", in.apply(map[string]any{"fields": fields}))
 		if fail != nil {
 			return fail, fillOutput{pageOutput: out}, nil
 		}
@@ -170,7 +170,7 @@ func registerPageInteractionTools(srv *mcp.Server, p PageProvider) {
 		Name:        "ant_page_press",
 		Description: "按键，如提交表单的 Enter、关闭弹层的 Escape。可先聚焦到指定元素再按。",
 		Annotations: mutating("键盘输入"),
-	}, func(_ context.Context, _ *mcp.CallToolRequest, in pressInput) (*mcp.CallToolResult, pageOutput, error) {
+	}, func(ctx context.Context, _ *mcp.CallToolRequest, in pressInput) (*mcp.CallToolResult, pageOutput, error) {
 		key := strings.TrimSpace(in.Key)
 		if key == "" {
 			return toolError(newInputError("key 不能为空")), pageOutput{}, nil
@@ -184,7 +184,7 @@ func registerPageInteractionTools(srv *mcp.Server, p PageProvider) {
 			}
 		}
 
-		fail, out, _ := runPageAction(p, in.Selector, in.TimeoutMs, "press", args)
+		fail, out, _ := runPageAction(ctx, p, in.Selector, in.TimeoutMs, "press", args)
 		if fail != nil {
 			return fail, out, nil
 		}
@@ -195,7 +195,7 @@ func registerPageInteractionTools(srv *mcp.Server, p PageProvider) {
 		Name:        "ant_page_select",
 		Description: "在 select 下拉框里选中选项。",
 		Annotations: mutating("选择下拉项"),
-	}, func(_ context.Context, _ *mcp.CallToolRequest, in selectInput) (*mcp.CallToolResult, selectOutput, error) {
+	}, func(ctx context.Context, _ *mcp.CallToolRequest, in selectInput) (*mcp.CallToolResult, selectOutput, error) {
 		if len(in.Values) == 0 {
 			return toolError(newInputError("values 不能为空")), selectOutput{}, nil
 		}
@@ -205,7 +205,7 @@ func registerPageInteractionTools(srv *mcp.Server, p PageProvider) {
 			values = append(values, value)
 		}
 
-		fail, out, payload := runPageAction(p, in.Selector, in.TimeoutMs, "selectOption", in.apply(in.args(map[string]any{"values": values})))
+		fail, out, payload := runPageAction(ctx, p, in.Selector, in.TimeoutMs, "selectOption", in.apply(in.args(map[string]any{"values": values})))
 		if fail != nil {
 			return fail, selectOutput{pageOutput: out}, nil
 		}
@@ -221,8 +221,8 @@ func registerPageInteractionTools(srv *mcp.Server, p PageProvider) {
 		Name:        "ant_page_hover",
 		Description: "鼠标悬停在元素上，用于展开悬停菜单、提示。",
 		Annotations: mutating("悬停元素"),
-	}, func(_ context.Context, _ *mcp.CallToolRequest, in hoverInput) (*mcp.CallToolResult, pageOutput, error) {
-		fail, out, _ := runPageAction(p, in.Selector, in.TimeoutMs, "hover", in.apply(in.args(nil)))
+	}, func(ctx context.Context, _ *mcp.CallToolRequest, in hoverInput) (*mcp.CallToolResult, pageOutput, error) {
+		fail, out, _ := runPageAction(ctx, p, in.Selector, in.TimeoutMs, "hover", in.apply(in.args(nil)))
 		if fail != nil {
 			return fail, out, nil
 		}
@@ -233,12 +233,12 @@ func registerPageInteractionTools(srv *mcp.Server, p PageProvider) {
 		Name:        "ant_page_check",
 		Description: "勾选或取消勾选复选框、单选框；已是目标状态时不动。",
 		Annotations: mutating("勾选元素"),
-	}, func(_ context.Context, _ *mcp.CallToolRequest, in checkInput) (*mcp.CallToolResult, pageOutput, error) {
+	}, func(ctx context.Context, _ *mcp.CallToolRequest, in checkInput) (*mcp.CallToolResult, pageOutput, error) {
 		action := "check"
 		if in.Checked != nil && !*in.Checked {
 			action = "uncheck"
 		}
-		fail, out, _ := runPageAction(p, in.Selector, in.TimeoutMs, action, in.apply(in.args(nil)))
+		fail, out, _ := runPageAction(ctx, p, in.Selector, in.TimeoutMs, action, in.apply(in.args(nil)))
 		if fail != nil {
 			return fail, out, nil
 		}
@@ -252,7 +252,7 @@ func registerPageReadTools(srv *mcp.Server, p PageProvider) {
 		Description: "列出页面上可交互的元素，每行一个，如 `e12 button \"提交\"`。编号可直接作 element 传给其他页面工具；" +
 			"页面跳转或元素被移除后编号失效，需重新快照。用 query 过滤能省上下文。",
 		Annotations: readOnly("页面快照"),
-	}, func(_ context.Context, _ *mcp.CallToolRequest, in snapshotInput) (*mcp.CallToolResult, any, error) {
+	}, func(ctx context.Context, _ *mcp.CallToolRequest, in snapshotInput) (*mcp.CallToolResult, any, error) {
 		args := map[string]any{}
 		if query := strings.TrimSpace(in.Query); query != "" {
 			args["query"] = query
@@ -264,7 +264,7 @@ func registerPageReadTools(srv *mcp.Server, p PageProvider) {
 			args["includeText"] = true
 		}
 
-		fail, out, _ := runPageAction(p, in.Selector, in.TimeoutMs, "snapshot", args)
+		fail, out, _ := runPageAction(ctx, p, in.Selector, in.TimeoutMs, "snapshot", args)
 		if fail != nil {
 			return fail, nil, nil
 		}
@@ -278,7 +278,7 @@ func registerPageReadTools(srv *mcp.Server, p PageProvider) {
 		Description: "截取页面图像。默认只截视口且用 jpeg 压缩——整页 png 动辄数 MB，会挤掉上下文。" +
 			"确认视觉布局时用它，判断可点元素请优先用 ant_page_snapshot。",
 		Annotations: readOnly("页面截图"),
-	}, func(_ context.Context, _ *mcp.CallToolRequest, in screenshotInput) (*mcp.CallToolResult, pageOutput, error) {
+	}, func(ctx context.Context, _ *mcp.CallToolRequest, in screenshotInput) (*mcp.CallToolResult, pageOutput, error) {
 		args := map[string]any{}
 		if element := strings.TrimSpace(in.Element); element != "" {
 			args["selector"] = element
@@ -293,7 +293,7 @@ func registerPageReadTools(srv *mcp.Server, p PageProvider) {
 			args["quality"] = in.Quality
 		}
 
-		result, err := pageCall(p, in.Selector, in.TimeoutMs, "screenshot", args)
+		result, err := pageCall(ctx, p, in.Selector, in.TimeoutMs, "screenshot", args)
 		if err != nil {
 			return toolError(err), pageOutput{}, nil
 		}
@@ -326,7 +326,7 @@ func registerPageReadTools(srv *mcp.Server, p PageProvider) {
 		Description: "抽取页面内容：元素的文本、HTML 或指定属性。设 all=true 可一次取回所有命中元素，" +
 			"适合抓列表、表格这类重复结构。",
 		Annotations: readOnly("抽取页面内容"),
-	}, func(_ context.Context, _ *mcp.CallToolRequest, in extractInput) (*mcp.CallToolResult, extractOutput, error) {
+	}, func(ctx context.Context, _ *mcp.CallToolRequest, in extractInput) (*mcp.CallToolResult, extractOutput, error) {
 		mode := strings.TrimSpace(in.Mode)
 		if mode == "" {
 			mode = "text"
@@ -343,7 +343,7 @@ func registerPageReadTools(srv *mcp.Server, p PageProvider) {
 			extra["all"] = true
 		}
 
-		result, err := pageCall(p, in.Selector, in.TimeoutMs, "extract", in.args(extra))
+		result, err := pageCall(ctx, p, in.Selector, in.TimeoutMs, "extract", in.args(extra))
 		if err != nil {
 			return toolError(err), extractOutput{}, nil
 		}
@@ -369,7 +369,7 @@ func registerPageReadTools(srv *mcp.Server, p PageProvider) {
 			"用于快照和抽取覆盖不到的场景，例如读取 window 上的变量或触发自定义事件。" +
 			"expression 可以是表达式，也可以是接收 arg 的箭头函数。",
 		Annotations: mutating("执行页面脚本"),
-	}, func(_ context.Context, _ *mcp.CallToolRequest, in evaluateInput) (*mcp.CallToolResult, evaluateOutput, error) {
+	}, func(ctx context.Context, _ *mcp.CallToolRequest, in evaluateInput) (*mcp.CallToolResult, evaluateOutput, error) {
 		expression := strings.TrimSpace(in.Expression)
 		if expression == "" {
 			return toolError(newInputError("expression 不能为空")), evaluateOutput{}, nil
@@ -380,7 +380,7 @@ func registerPageReadTools(srv *mcp.Server, p PageProvider) {
 			args["arg"] = in.Arg
 		}
 
-		result, err := pageCall(p, in.Selector, in.TimeoutMs, "evaluate", args)
+		result, err := pageCall(ctx, p, in.Selector, in.TimeoutMs, "evaluate", args)
 		if err != nil {
 			return toolError(err), evaluateOutput{}, nil
 		}

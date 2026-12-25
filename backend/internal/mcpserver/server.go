@@ -46,7 +46,8 @@ type Provider interface {
 
 // Server 持有 MCP 协议层。
 type Server struct {
-	mcp *mcp.Server
+	mcp   *mcp.Server
+	calls *callTracker
 }
 
 // New 创建 MCP 服务。version 会在 initialize 握手里上报给客户端。
@@ -61,7 +62,9 @@ func New(provider Provider, version string) *Server {
 	registerAutomationTools(srv, provider)
 	registerProxyTools(srv, provider)
 	registerPageTools(srv, provider)
-	return &Server{mcp: srv}
+	calls := &callTracker{}
+	srv.AddReceivingMiddleware(calls.middleware)
+	return &Server{mcp: srv, calls: calls}
 }
 
 // Options 控制 MCP 传输层行为。
@@ -74,7 +77,7 @@ type Options struct {
 // Handler 返回 Streamable HTTP 形态的 http.Handler，用于挂载到 LaunchServer。
 // 它自己不检查 Host 和请求来源，由 LaunchServer 对所有路径统一检查（request_guard.go）。
 func (s *Server) Handler(opts Options) http.Handler {
-	return mcp.NewStreamableHTTPHandler(
+	return s.calls.wrapHTTP(mcp.NewStreamableHTTPHandler(
 		func(*http.Request) *mcp.Server { return s.mcp },
 		&mcp.StreamableHTTPOptions{
 			Stateless:      opts.Stateless,
@@ -82,7 +85,7 @@ func (s *Server) Handler(opts Options) http.Handler {
 			// SDK 的检查没有白名单，会把经转发进来的请求一律拒掉。
 			DisableLocalhostProtection: true,
 		},
-	)
+	))
 }
 
 // MCPServer 暴露底层 *mcp.Server，供 stdio 传输和测试直接使用。

@@ -60,13 +60,12 @@ func (m *Manager) RunPageCommands(ctx context.Context, req PageCommandRequest) (
 	}
 
 	for index, command := range req.Commands {
-		if err := ctx.Err(); err != nil {
+		step, err := session.call(ctx, command, req.Timeout)
+		if ctx.Err() != nil && errors.Is(err, ctx.Err()) {
 			result.OK = false
-			result.Error = taskContextErrorMessage(err, req.Timeout)
+			result.Error = err.Error() // 会话本身没有问题，留着
 			return result, nil
 		}
-
-		step, err := session.call(command, req.Timeout)
 		if index == 0 && errors.Is(err, errPageCommandNotSent) {
 			// 会话在上次调用之后断了（实例重启过、空闲回收），指令还没发出去，换个会话再发。
 			m.dropPageSession(profileID, session)
@@ -79,7 +78,7 @@ func (m *Manager) RunPageCommands(ctx context.Context, req PageCommandRequest) (
 			session = fresh
 			result.Reused = freshReused
 			result.Session = fresh.session
-			step, err = session.call(command, req.Timeout)
+			step, err = session.call(ctx, command, req.Timeout)
 		}
 		if err != nil {
 			m.dropPageSession(profileID, session)

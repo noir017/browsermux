@@ -1,6 +1,7 @@
 package mcpserver
 
 import (
+	"context"
 	"strings"
 
 	"ant-chrome/backend/internal/launchcode"
@@ -41,7 +42,7 @@ type pageOutput struct {
 //
 // 把 selector 解析、单步指令下发、结果拆包收敛到一处，各工具只负责
 // 把自己的入参翻译成一条指令的 args。
-func pageCall(p PageProvider, selector *Selector, timeoutMs int, action string, args map[string]any) (*launchcode.PageResult, error) {
+func pageCall(ctx context.Context, p PageProvider, selector *Selector, timeoutMs int, action string, args map[string]any) (*launchcode.PageResult, error) {
 	req := launchcode.PageRequest{
 		Steps:     []launchcode.PageStep{{Action: action, Args: args}},
 		TimeoutMs: timeoutMs,
@@ -49,7 +50,7 @@ func pageCall(p PageProvider, selector *Selector, timeoutMs int, action string, 
 	if selector != nil {
 		req.Selector = selector.toLaunchSelector()
 	}
-	result, err := p.RunPageSteps(req)
+	result, err := p.RunPageSteps(ctx, req)
 	if err != nil {
 		return nil, asPageFailure(err)
 	}
@@ -93,8 +94,8 @@ func pageStateOf(payload map[string]any) PageState {
 }
 
 // runPageAction 执行一条指令并组装标准的 pageOutput。
-func runPageAction(p PageProvider, selector *Selector, timeoutMs int, action string, args map[string]any) (*mcp.CallToolResult, pageOutput, map[string]any) {
-	result, err := pageCall(p, selector, timeoutMs, action, args)
+func runPageAction(ctx context.Context, p PageProvider, selector *Selector, timeoutMs int, action string, args map[string]any) (*mcp.CallToolResult, pageOutput, map[string]any) {
+	result, err := pageCall(ctx, p, selector, timeoutMs, action, args)
 	if err != nil {
 		return toolError(err), pageOutput{}, nil
 	}

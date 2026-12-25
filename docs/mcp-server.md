@@ -198,6 +198,8 @@ e4 button "Sign in"
 操作不会自动重做。超时或连接中途断开时，操作可能已经执行，报错里会写明并标 `retryable: false`，
 先看页面现状再决定要不要重来；确定没有发给浏览器的报 `not_executed`，可以直接重试。
 
+同一实例上的操作按顺序执行。客户端取消调用或断开连接时，还在排队的操作不再执行，已经发给浏览器的收不回来。
+
 `ant_page_evaluate` 会在页面里执行任意 JavaScript。它没有突破既有权限边界
 （MCP 只监听 localhost 且受 API Key 保护，`ant_script_run` 早已能跑任意 Node 代码），
 但仍建议只在快照和抽取覆盖不到时使用。

@@ -1,6 +1,7 @@
 package launchcode
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net/http"
@@ -58,7 +59,8 @@ type PageScreenshot struct {
 
 // PageDriver 提供页面操作能力。由宿主显式注入。
 type PageDriver interface {
-	RunPageSteps(req PageRequest) (*PageResult, error)
+	// ctx 取消时，还没发给浏览器的指令不再执行；已经发出的收不回来，照常等结果。
+	RunPageSteps(ctx context.Context, req PageRequest) (*PageResult, error)
 	ClosePageSession(selector LaunchSelector) (string, error)
 }
 
@@ -78,7 +80,7 @@ func (s *LaunchServer) pageDriver() PageDriver {
 }
 
 // RunPageSteps 在目标实例的常驻页面会话上执行指令。
-func (s *LaunchServer) RunPageSteps(req PageRequest) (*PageResult, error) {
+func (s *LaunchServer) RunPageSteps(ctx context.Context, req PageRequest) (*PageResult, error) {
 	if len(req.Steps) == 0 {
 		return nil, newServiceError(http.StatusBadRequest, "至少需要一条页面指令")
 	}
@@ -94,7 +96,7 @@ func (s *LaunchServer) RunPageSteps(req PageRequest) (*PageResult, error) {
 	}
 
 	req.Selector = normalizeLaunchSelector(req.Selector)
-	result, err := driver.RunPageSteps(req)
+	result, err := driver.RunPageSteps(ctx, req)
 	if err != nil {
 		return nil, asServiceError(err)
 	}

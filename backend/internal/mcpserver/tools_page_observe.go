@@ -19,7 +19,7 @@ func registerPageObserveTools(srv *mcp.Server, p PageProvider) {
 		Description: "列出页面最近的网络请求（方法、URL、状态码、耗时、类型）。" +
 			"可按 type、url 关键字、status 过滤；传 id 返回单条详情，含打码的请求头和响应体预览。",
 		Annotations: readOnly("网络请求"),
-	}, func(_ context.Context, _ *mcp.CallToolRequest, in networkInput) (*mcp.CallToolResult, networkOutput, error) {
+	}, func(ctx context.Context, _ *mcp.CallToolRequest, in networkInput) (*mcp.CallToolResult, networkOutput, error) {
 		args := map[string]any{}
 		if in.ID != nil {
 			args["id"] = *in.ID
@@ -37,7 +37,7 @@ func registerPageObserveTools(srv *mcp.Server, p PageProvider) {
 			args["limit"] = in.Limit
 		}
 
-		result, err := pageCall(p, in.Selector, in.TimeoutMs, "network", args)
+		result, err := pageCall(ctx, p, in.Selector, in.TimeoutMs, "network", args)
 		if err != nil {
 			return toolError(err), networkOutput{}, nil
 		}
@@ -69,7 +69,7 @@ func registerPageObserveTools(srv *mcp.Server, p PageProvider) {
 		Name:        "ant_page_console",
 		Description: "列出页面最近的控制台消息和未捕获异常，可按 level 过滤。",
 		Annotations: readOnly("控制台消息"),
-	}, func(_ context.Context, _ *mcp.CallToolRequest, in consoleInput) (*mcp.CallToolResult, consoleOutput, error) {
+	}, func(ctx context.Context, _ *mcp.CallToolRequest, in consoleInput) (*mcp.CallToolResult, consoleOutput, error) {
 		args := map[string]any{}
 		if level := strings.TrimSpace(in.Level); level != "" {
 			args["level"] = level
@@ -78,7 +78,7 @@ func registerPageObserveTools(srv *mcp.Server, p PageProvider) {
 			args["limit"] = in.Limit
 		}
 
-		result, err := pageCall(p, in.Selector, in.TimeoutMs, "console", args)
+		result, err := pageCall(ctx, p, in.Selector, in.TimeoutMs, "console", args)
 		if err != nil {
 			return toolError(err), consoleOutput{}, nil
 		}

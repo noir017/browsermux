@@ -1,6 +1,7 @@
 package mcpserver
 
 import (
+	"context"
 	"time"
 
 	"ant-chrome/backend/internal/automation"
@@ -46,7 +47,7 @@ type ProxyProvider interface {
 
 // PageProvider 提供 Playwright / CDP 页面操作能力。
 type PageProvider interface {
-	RunPageSteps(req launchcode.PageRequest) (*launchcode.PageResult, error)
+	RunPageSteps(ctx context.Context, req launchcode.PageRequest) (*launchcode.PageResult, error)
 	ClosePageSession(selector launchcode.LaunchSelector) (string, error)
 }
 

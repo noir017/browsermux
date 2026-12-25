@@ -1,6 +1,7 @@
 package automation
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -16,6 +17,10 @@ var pageCommandGrace = 10 * time.Second
 // call 返回的其他错误都发生在发出之后：操作可能已经执行，不能重来。
 var errPageCommandNotSent = errors.New("操作没有执行")
 
+func pageCommandAbandoned(err error) error {
+	return fmt.Errorf("%w：调用方已经放弃（%w）", errPageCommandNotSent, err)
+}
+
 // 单个会话的 NDJSON 一问一答。
 //
 // 读写都在 mu 保护下完成：管道上同时发两条指令的话，两个响应无法可靠地
@@ -26,8 +31,9 @@ var errPageCommandNotSent = errors.New("操作没有执行")
 //
 // 返回 error 表示会话本身出了问题（管道断了、超时、进程死了），调用方应丢弃会话，
 // 只有 errPageCommandNotSent 可以换个会话重来；
+// ctx 只在发出之前有用：已经发出的收不回来，要等到它的响应，下一条才能对得上。
 // 指令自身执行失败通过 PageStepResult.OK=false 表达，不算 error。
-func (s *pageSession) call(command PageCommand, timeout time.Duration) (PageStepResult, error) {
+func (s *pageSession) call(ctx context.Context, command PageCommand, timeout time.Duration) (PageStepResult, error) {
 	action := strings.TrimSpace(command.Action)
 	if action == "" {
 		return PageStepResult{}, fmt.Errorf("page action is required")
@@ -41,6 +47,10 @@ func (s *pageSession) call(command PageCommand, timeout time.Duration) (PageStep
 
 	if s.closed {
 		return PageStepResult{}, fmt.Errorf("%w：页面会话已关闭", errPageCommandNotSent)
+	}
+	// 排队等锁的这段时间里，调用方可能已经放弃了。
+	if err := ctx.Err(); err != nil {
+		return PageStepResult{}, pageCommandAbandoned(err)
 	}
 
 	s.nextID++

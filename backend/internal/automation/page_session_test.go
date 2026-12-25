@@ -129,7 +129,7 @@ func TestPageSessionCallRoundTrip(t *testing.T) {
 	})
 	session := newTestSession(proc)
 
-	step, err := session.call(PageCommand{
+	step, err := session.call(t.Context(), PageCommand{
 		Action: "goto",
 		Args:   map[string]any{"url": "https://example.com/"},
 	}, time.Second)
@@ -168,7 +168,7 @@ func TestPageSessionAssignsIncrementingIDs(t *testing.T) {
 	session := newTestSession(proc)
 
 	for i := 0; i < 3; i++ {
-		if _, err := session.call(PageCommand{Action: "snapshot"}, time.Second); err != nil {
+		if _, err := session.call(t.Context(), PageCommand{Action: "snapshot"}, time.Second); err != nil {
 			t.Fatalf("call %d: %v", i, err)
 		}
 	}
@@ -188,7 +188,7 @@ func TestPageSessionSkipsUnrelatedLines(t *testing.T) {
 	})
 	session := newTestSession(proc)
 
-	step, err := session.call(PageCommand{Action: "snapshot"}, time.Second)
+	step, err := session.call(t.Context(), PageCommand{Action: "snapshot"}, time.Second)
 	if err != nil {
 		t.Fatalf("call: %v", err)
 	}
@@ -204,7 +204,7 @@ func TestPageSessionStepFailureKeepsSessionAlive(t *testing.T) {
 	})
 	session := newTestSession(proc)
 
-	step, err := session.call(PageCommand{Action: "click"}, time.Second)
+	step, err := session.call(t.Context(), PageCommand{Action: "click"}, time.Second)
 	if err != nil {
 		t.Fatalf("call returned session error for a step failure: %v", err)
 	}
@@ -226,7 +226,7 @@ func TestPageSessionClosedEventFailsAndClosesSession(t *testing.T) {
 	})
 	session := newTestSession(proc)
 
-	if _, err := session.call(PageCommand{Action: "snapshot"}, time.Second); err == nil {
+	if _, err := session.call(t.Context(), PageCommand{Action: "snapshot"}, time.Second); err == nil {
 		t.Fatal("call succeeded, want error after closed event")
 	} else if !strings.Contains(err.Error(), "browser disconnected") {
 		t.Errorf("error = %v, want it to mention the disconnect reason", err)
@@ -301,7 +301,7 @@ func TestPageSessionSerializesConcurrentCalls(t *testing.T) {
 			if index%2 == 1 {
 				action = "extract"
 			}
-			step, err := session.call(PageCommand{Action: action}, 2*time.Second)
+			step, err := session.call(t.Context(), PageCommand{Action: action}, 2*time.Second)
 			errs[index] = err
 			if err == nil {
 				results[index], _ = step.Result["action"].(string)
@@ -333,7 +333,7 @@ func TestPageSessionWriteFailureClosesSession(t *testing.T) {
 	session := newTestSession(proc)
 	_ = proc.Kill()
 
-	if _, err := session.call(PageCommand{Action: "snapshot"}, time.Second); err == nil {
+	if _, err := session.call(t.Context(), PageCommand{Action: "snapshot"}, time.Second); err == nil {
 		t.Fatal("call succeeded on a dead process, want error")
 	}
 	if !session.isClosed() {

@@ -1,6 +1,7 @@
 package automation
 
 import (
+	"context"
 	"strings"
 	"testing"
 	"time"
@@ -118,5 +119,48 @@ func TestRunPageCommandsSendsTimeoutPerCall(t *testing.T) {
 		if !strings.Contains(sent[index], want) {
 			t.Errorf("第 %d 次发出 %s，应该带 %s", index+1, sent[index], want)
 		}
+	}
+}
+
+// 排队时调用方已经放弃的操作不能再执行：用户按了停止，浏览器还在动。会话没有问题，照常留着。
+func TestRunPageCommandsSkipsAbandonedCommand(t *testing.T) {
+	m := newReadyTestManager(t)
+	started, finish := make(chan struct{}), make(chan struct{})
+	proc := newFakeProcess(func(id int64, action string, _ map[string]any) string {
+		if action == "slow" {
+			close(started)
+			<-finish
+		}
+		return okResponse(id, `{}`)
+	})
+	session := registerTestSession(m, "p1", proc)
+
+	run := func(ctx context.Context, action string) <-chan PageCommandResult {
+		done := make(chan PageCommandResult, 1)
+		go func() {
+			result, _ := m.RunPageCommands(ctx, pageTestRequest(PageCommand{Action: action}))
+			done <- result
+		}()
+		return done
+	}
+	slow := run(t.Context(), "slow")
+	<-started
+	ctx, cancel := context.WithCancel(t.Context())
+	abandoned := run(ctx, "click")
+	time.Sleep(300 * time.Millisecond) // 等它排上队
+	cancel()
+	close(finish)
+
+	if result := <-slow; !result.OK {
+		t.Errorf("前面的操作失败: %s", result.Error)
+	}
+	if result := <-abandoned; result.OK || !strings.Contains(result.Error, "操作没有执行") {
+		t.Errorf("结果 = %+v，应该说明操作没有执行", result)
+	}
+	if sent := proc.sentCommands(); len(sent) != 1 {
+		t.Errorf("发出了 %v，放弃的操作不该发出", sent)
+	}
+	if session.isClosed() {
+		t.Error("取消排队的操作不该断开会话")
 	}
 }

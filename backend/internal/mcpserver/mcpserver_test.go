@@ -30,6 +30,8 @@ type fakeProvider struct {
 
 	// pageResult 非空时覆盖 RunPageSteps 的默认成功返回。
 	pageResult *launchcode.PageResult
+	// onPageSteps 非空时由它处理页面指令，用于并发和取消的测试。
+	onPageSteps func(context.Context, launchcode.PageRequest) (*launchcode.PageResult, error)
 
 	sessionReady bool
 	failWith     error
@@ -204,7 +206,10 @@ func (f *fakeProvider) ListCores() ([]config.BrowserCore, error) {
 	return f.cores, nil
 }
 
-func (f *fakeProvider) RunPageSteps(req launchcode.PageRequest) (*launchcode.PageResult, error) {
+func (f *fakeProvider) RunPageSteps(ctx context.Context, req launchcode.PageRequest) (*launchcode.PageResult, error) {
+	if f.onPageSteps != nil {
+		return f.onPageSteps(ctx, req)
+	}
 	f.lastPageRequest = req
 	f.lastSelector = req.Selector
 	if f.failWith != nil {

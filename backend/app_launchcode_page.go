@@ -37,14 +37,18 @@ func newAppPageDriver(app *App) launchcode.PageDriver {
 }
 
 // RunPageSteps 解析目标实例，然后把指令交给常驻会话执行。
-func (d appPageDriver) RunPageSteps(req launchcode.PageRequest) (*launchcode.PageResult, error) {
+func (d appPageDriver) RunPageSteps(ctx context.Context, req launchcode.PageRequest) (*launchcode.PageResult, error) {
 	if d.app == nil {
 		return nil, launchcode.NewServiceError(http.StatusServiceUnavailable, "page automation api is unavailable")
 	}
 
-	ctx := context.Background()
-	if _, err := d.app.ensureAutomationReady(ctx); err != nil {
+	// 首次安装运行时要几分钟，比多数客户端等得久：客户端走了也装完，下次就能用。
+	if _, err := d.app.ensureAutomationReady(context.WithoutCancel(ctx)); err != nil {
 		return nil, launchcode.NewServiceError(http.StatusServiceUnavailable, err.Error())
+	}
+	// 没人等结果了，就不要再启动实例。
+	if err := ctx.Err(); err != nil {
+		return nil, launchcode.NewServiceError(http.StatusServiceUnavailable, "操作没有执行：调用方已经放弃")
 	}
 
 	profileID, launchCode, err := d.app.resolvePageTarget(req.Selector)
