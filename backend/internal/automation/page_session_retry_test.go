@@ -21,6 +21,16 @@ func newReadyTestManager(t *testing.T) *Manager {
 	return m
 }
 
+// waitQueued 等会话上正在执行和排队的调用达到 count 个。
+func waitQueued(t *testing.T, session *pageSession, count int32) {
+	t.Helper()
+	for deadline := time.Now().Add(3 * time.Second); session.pending.Load() < count; time.Sleep(time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatalf("只有 %d 个调用在会话上，应该有 %d 个", session.pending.Load(), count)
+		}
+	}
+}
+
 func pageTestRequest(commands ...PageCommand) PageCommandRequest {
 	return PageCommandRequest{
 		ProfileID:     "p1",
@@ -147,7 +157,7 @@ func TestRunPageCommandsSkipsAbandonedCommand(t *testing.T) {
 	<-started
 	ctx, cancel := context.WithCancel(t.Context())
 	abandoned := run(ctx, "click")
-	time.Sleep(300 * time.Millisecond) // 等它排上队
+	waitQueued(t, session, 2)
 	cancel()
 	close(finish)
 
@@ -162,5 +172,54 @@ func TestRunPageCommandsSkipsAbandonedCommand(t *testing.T) {
 	}
 	if session.isClosed() {
 		t.Error("取消排队的操作不该断开会话")
+	}
+}
+
+// 一个实例上的操作慢，不能让别的实例一起等：第二个人排队时，第三个人在另一个实例上应该马上完成。
+func TestSlowSessionDoesNotBlockOtherProfiles(t *testing.T) {
+	m := newReadyTestManager(t)
+	started, finish := make(chan struct{}), make(chan struct{})
+	slow := newFakeProcess(func(id int64, _ string, _ map[string]any) string {
+		select {
+		case <-started:
+		default:
+			close(started)
+			<-finish
+		}
+		return okResponse(id, `{}`)
+	})
+	session := registerTestSession(m, "p1", slow)
+	registerTestSession(m, "p2", newFakeProcess(func(id int64, _ string, _ map[string]any) string { return okResponse(id, `{}`) }))
+
+	run := func(profileID string) <-chan bool {
+		done := make(chan bool, 1)
+		go func() {
+			req := pageTestRequest(PageCommand{Action: "click"})
+			req.ProfileID = profileID
+			req.Timeout = 5 * time.Second
+			result, _ := m.RunPageCommands(t.Context(), req)
+			done <- result.OK
+		}()
+		return done
+	}
+	first := run("p1")
+	<-started
+	second := run("p1")
+	waitQueued(t, session, 2)
+	third := run("p2")
+	select {
+	case ok := <-third:
+		if !ok {
+			t.Error("另一个实例上的操作失败")
+		}
+	case <-time.After(time.Second):
+		t.Error("另一个实例上的操作在等慢的那个")
+	}
+	if session.idleFor(0) {
+		t.Error("指令还在执行，不该当成空闲回收")
+	}
+	close(finish)
+	if !<-first || !<-second {
+		t.Error("同一实例上的操作应该都成功")
 	}
 }

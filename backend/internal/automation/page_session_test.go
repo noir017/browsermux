@@ -99,12 +99,13 @@ func (p *fakeSessionProcess) push(line string) {
 }
 
 func newTestSession(proc *fakeSessionProcess) *pageSession {
-	return &pageSession{
+	session := &pageSession{
 		profileID: "p1",
 		proc:      proc,
 		reader:    bufio.NewReaderSize(proc.Stdout(), 4096),
-		lastUsed:  time.Now(),
 	}
+	session.touch()
+	return session
 }
 
 func okResponse(id int64, result string) string {

@@ -42,10 +42,12 @@ func (s *pageSession) call(ctx context.Context, command PageCommand, timeout tim
 		timeout = 30 * time.Second
 	}
 
+	s.pending.Add(1)
+	defer s.pending.Add(-1)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	if s.closed {
+	if s.isClosed() {
 		return PageStepResult{}, fmt.Errorf("%w：页面会话已关闭", errPageCommandNotSent)
 	}
 	// 排队等锁的这段时间里，调用方可能已经放弃了。
@@ -74,7 +76,7 @@ func (s *pageSession) call(ctx context.Context, command PageCommand, timeout tim
 		return PageStepResult{}, err
 	}
 
-	s.lastUsed = time.Now()
+	s.touch()
 	return PageStepResult{
 		Action:   action,
 		OK:       envelope.OK,
@@ -98,7 +100,7 @@ func (s *pageSession) awaitReady(timeout time.Duration) error {
 	}
 
 	s.session = envelope.Session
-	s.lastUsed = time.Now()
+	s.touch()
 	return nil
 }
 
@@ -183,15 +185,15 @@ func describeEnvelope(envelope sessionEnvelope) string {
 }
 
 func (s *pageSession) markClosed() {
-	if s.closed {
+	if s.closed.Swap(true) {
 		return
 	}
-	s.closed = true
 	if s.proc != nil {
 		_ = s.proc.Kill()
 	}
 }
 
+// close 等正在执行的指令结束再关。不要握着会话表的锁调用它。
 func (s *pageSession) close() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -199,13 +201,14 @@ func (s *pageSession) close() {
 }
 
 func (s *pageSession) isClosed() bool {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.closed
+	return s.closed.Load()
 }
 
-func (s *pageSession) touchedAt() time.Time {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.lastUsed
+func (s *pageSession) touch() {
+	s.lastUsed.Store(time.Now().UnixNano())
+}
+
+// idleFor 判断会话是不是空闲超过了 timeout。正在执行的指令可能比 timeout 还久，不算空闲。
+func (s *pageSession) idleFor(timeout time.Duration) bool {
+	return s.pending.Load() == 0 && time.Since(time.Unix(0, s.lastUsed.Load())) > timeout
 }

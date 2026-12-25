@@ -6,6 +6,7 @@ import (
 	"io"
 	"os/exec"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -125,10 +126,14 @@ type pageSession struct {
 	reader    *bufio.Reader
 	session   map[string]any
 
-	mu       sync.Mutex // 串行化一问一答；NDJSON 管道不支持并发
-	nextID   int64
-	lastUsed time.Time
-	closed   bool
+	mu     sync.Mutex // 串行化一问一答；NDJSON 管道不支持并发
+	nextID int64
+
+	// 以下不用等 mu 就能看：mu 在指令执行期间一直占着，等它的人如果还握着会话表的锁，
+	// 别的实例也会跟着一起等。
+	lastUsed atomic.Int64 // UnixNano
+	pending  atomic.Int32 // 正在执行和排队的调用数
+	closed   atomic.Bool
 }
 
 // sessionEnvelope 是 Node 侧回写的一行。

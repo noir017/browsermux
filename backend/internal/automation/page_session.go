@@ -235,7 +235,6 @@ func (m *Manager) spawnPageSession(state RuntimeState, req PageCommandRequest) (
 	session := &pageSession{
 		profileID: strings.TrimSpace(req.ProfileID),
 		proc:      &nodeSessionProcess{cmd: cmd, stdin: stdin, stdout: stdout},
-		lastUsed:  time.Now(),
 	}
 	session.reader = bufio.NewReaderSize(stdout, 64<<10)
 
@@ -293,12 +292,10 @@ func (m *Manager) reapIdlePageSessions(idleTimeout time.Duration) {
 	defer ticker.Stop()
 
 	for range ticker.C {
-		now := time.Now()
-
 		m.pageMu.Lock()
 		expired := make([]*pageSession, 0)
 		for profileID, session := range m.pageSessions {
-			if session == nil || session.isClosed() || now.Sub(session.touchedAt()) > idleTimeout {
+			if session == nil || session.isClosed() || session.idleFor(idleTimeout) {
 				expired = append(expired, session)
 				delete(m.pageSessions, profileID)
 			}
