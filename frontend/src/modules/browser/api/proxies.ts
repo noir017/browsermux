@@ -52,6 +52,8 @@ export interface ClashImportURLResult {
   proxyCount: number
   dnsServers?: string
   suggestedGroup?: string
+  /** 协议 → 格式不支持、没有导入的节点数 */
+  skipped?: Record<string, number>
 }
 
 function sleep(ms: number): Promise<void> {

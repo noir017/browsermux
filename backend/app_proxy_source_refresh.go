@@ -26,6 +26,7 @@ type ProxySourceRefreshResult struct {
 	Pairs           []ProxyRefreshPair `json:"pairs,omitempty"` // 本次刷新的对齐明细（旧名→新名+匹配方式）
 	MarkedMissing   int                `json:"markedMissing"`   // 名称/国家都匹配不上，标记为异常的旧节点
 	Total           int                `json:"total"`           // 该源最终保留的节点数
+	Skipped         int                `json:"skipped"`         // 格式不支持、没有导入的节点数
 }
 
 // ProxyRefreshPair 一次刷新中的对齐明细：旧节点名 → 新节点名及匹配方式。
@@ -797,6 +798,11 @@ func (a *App) refreshProxySourceWithMeta(meta proxySourceMeta, fetchProxyID stri
 		a.markProxySourceRefreshFailed(meta, emptyErr)
 		return ProxySourceRefreshResult{}, emptyErr
 	}
+	skipped := skippedNodes(payload)
+	if err := checkSkippedNodes(skipped, len(nodes), a.activeSourceNodeCount(meta)); err != nil {
+		a.markProxySourceRefreshFailed(meta, err)
+		return ProxySourceRefreshResult{}, err
+	}
 
 	// 拉取要几秒，这期间代理池可能改过，所以现在才读取，并且一直锁到保存完。
 	a.mux.proxyPoolMu.Lock()
@@ -810,6 +816,7 @@ func (a *App) refreshProxySourceWithMeta(meta proxySourceMeta, fetchProxyID stri
 	boundProfiles := a.proxyBoundProfiles()
 	meta.BoundProxyIDs = a.proxyBoundIDs(boundProfiles)
 	plan := buildRefreshedProxyPool(pool, meta, nodes, a.proxySourceIgnoredNames(meta.SourceID), generateUUID, time.Now())
+	plan.result.Skipped = skippedNodeCount(skipped)
 	if err := a.saveBrowserProxiesLocked(plan.merged); err != nil {
 		return plan.result, err
 	}

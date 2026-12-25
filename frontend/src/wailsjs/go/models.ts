@@ -1767,6 +1767,7 @@ export namespace backend {
 	    pairs?: ProxyRefreshPair[];
 	    markedMissing: number;
 	    total: number;
+	    skipped: number;
 	
 	    static createFrom(source: any = {}) {
 	        return new ProxySourceRefreshResult(source);
@@ -1784,6 +1785,7 @@ export namespace backend {
 	        this.pairs = this.convertValues(source["pairs"], ProxyRefreshPair);
 	        this.markedMissing = source["markedMissing"];
 	        this.total = source["total"];
+	        this.skipped = source["skipped"];
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {

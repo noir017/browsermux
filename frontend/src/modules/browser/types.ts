@@ -384,6 +384,7 @@ export interface ProxySourceRefreshResult {
   fetched: number
   nameMatched: number
   countryMatched: number
+  skipped?: number
   added: number
   markedMissing: number
   total: number

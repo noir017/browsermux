@@ -54,6 +54,9 @@ export function useProxySourceRefresh({
     if ((result?.markedMissing ?? 0) > 0) {
       parts.push(`${result.markedMissing} 个已标记异常`)
     }
+    if ((result?.skipped ?? 0) > 0) {
+      parts.push(`${result.skipped} 个格式不支持`)
+    }
     return parts.join('，')
   }
 
