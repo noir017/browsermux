@@ -287,6 +287,75 @@ func TestAdaptArgsConvertsForEachKernel(t *testing.T) {
 	}
 }
 
+// docs/kernels.md 里的例子，没有提到任何 WebRTC 参数。
+const documentedKernel = `{"id":"thorium","name":"Thorium","executable":{"linux":["thorium"],"windows":["thorium.exe"],"darwin":["thorium"]},
+	"detect":{"dirName":"^thorium"},"version":{"command":true},"fingerprint":{"mode":"none"}}`
+
+func mustParse(t *testing.T, data string) *Spec {
+	t.Helper()
+	spec, err := Parse([]byte(data))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return spec
+}
+
+// 只有 fingerprint-chromium 的写法里有 --disable-non-proxied-udp，别的内核会直接忽略它。
+func TestNonProxiedUDPHasDefaultRule(t *testing.T) {
+	const args = `"executable":{"linux":["x"]},"fingerprint":{"mode":"rules","args":[`
+	for name, item := range map[string]struct{ spec, want string }{
+		"没有写规则":      {documentedKernel, "--webrtc-ip-handling-policy=disable_non_proxied_udp"},
+		"写了规则的以它为准":  {`{"id":"x","name":"X",` + args + `{"name":"--disable-non-proxied-udp","action":"rename","to":"--no-udp"}]}}`, "--no-udp"},
+		"内核不支持标准写法时": {`{"id":"x","name":"X",` + args + `{"name":"--webrtc-ip-handling-policy","action":"drop"}]}}`, "--disable-non-proxied-udp"},
+	} {
+		spec := mustParse(t, item.spec)
+		got := spec.AdaptArgs([]string{"--disable-non-proxied-udp"})
+		if !reflect.DeepEqual(got, []string{item.want}) || !reflect.DeepEqual(spec.AdaptArgs(got), got) {
+			t.Errorf("%s：实际 %q，应为 %q", name, got, item.want)
+		}
+	}
+	plan := mustParse(t, documentedKernel).PlanFingerprint([]string{"--disable-non-proxied-udp"}, "150.0.1", 1, true)
+	if row := rowFor(t, plan, "--disable-non-proxied-udp"); row.Status != "converted" || row.Capability != "WebRTC" {
+		t.Errorf("能力表应当说明参数换了写法: %+v", row)
+	}
+}
+
+// 走代理时 WebRTC 默认会直连，暴露真实 IP。不管是哪种内核、类型有没有选错，启动时都要有策略。
+func TestPrepareLaunchKeepsWebRTCInProxy(t *testing.T) {
+	const proxy, policy = "--proxy-server=socks5://127.0.0.1:1080", "--webrtc-ip-handling-policy=disable_non_proxied_udp"
+	specs := append(NewRegistry().List(), mustParse(t, documentedKernel))
+	for _, spec := range specs {
+		for name, item := range map[string]struct {
+			args []string
+			want bool
+		}{
+			"没写策略":     {[]string{proxy, "about:blank"}, true},
+			"写了通用参数":   {[]string{proxy, "--disable-non-proxied-udp"}, true},
+			"自动配置脚本":   {[]string{"--proxy-pac-url=http://127.0.0.1/p.pac"}, true},
+			"用户自己选了策略": {[]string{proxy, "--webrtc-ip-handling-policy=default"}, false},
+			"不走代理":     {[]string{"--no-proxy-server", "about:blank"}, false},
+		} {
+			input := slices.Clone(item.args)
+			launch, err := spec.PrepareLaunch("/k/chrome", input, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			count := 0
+			for _, arg := range launch.Args {
+				if arg == policy {
+					count++
+				}
+			}
+			if item.want && count != 1 || !item.want && count != 0 {
+				t.Errorf("%s，%s：启动参数 %q", spec.ID, name, launch.Args)
+			}
+			if !reflect.DeepEqual(input, item.args) {
+				t.Errorf("%s，%s：不能改动传入的参数", spec.ID, name)
+			}
+		}
+	}
+}
+
 func TestAdaptArgsKeepsExplicitNativeArg(t *testing.T) {
 	spec := mustGet(t, "clearcote")
 	got := spec.AdaptArgs([]string{"--fingerprint-touch-points=5", "--fingerprint-max-touch-points=10"})

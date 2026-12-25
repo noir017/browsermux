@@ -34,9 +34,13 @@ func IsFingerprintArg(key string) bool {
 }
 
 // EffectiveRule 返回实际生效的规则。没有写明规则的参数默认原样下发；不能改指纹的内核则不下发指纹参数。
+// --disable-non-proxied-udp 例外：默认换成 Chromium 的标准写法，否则照文档加的内核会漏掉这项保护。
 func (s *Spec) EffectiveRule(key string) ArgRule {
 	if rule, ok := s.args[key]; ok {
 		return rule
+	}
+	if key == nonProxiedUDPArg && s.EffectiveRule(webRTCPolicyArg).Action == ArgKeep {
+		return ArgRule{Name: key, Label: "WebRTC", Action: ArgRename, To: webRTCProxyOnly}
 	}
 	if s.Fingerprint.Mode == FingerprintNone && IsFingerprintArg(key) {
 		return ArgRule{Name: key, Action: ArgDrop}

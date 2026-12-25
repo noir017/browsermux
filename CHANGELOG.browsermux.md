@@ -23,5 +23,6 @@
 - 修复：单实例包导出再导入后，内核类型会变成 fingerprint-chromium。实例包现在带上类型，但不带环境变量，避免泄露授权密钥。
 - 修复：浏览器程序直接放在 `chrome/`，旁边又有 `chromium-<版本>` 目录时，会被误认成 Cloak。
 - 修复：用接口或 MCP 创建实例时不写标签，实例编辑页会白屏。
+- 修复：走代理时 WebRTC 仍会直连，暴露真实 IP。涉及自己加的内核、类型选错的原版 Chrome，以及从 Cloak 换到通用 Chromium 的实例。现在不管哪种内核，走代理都会带上「只走代理」的 WebRTC 策略；实例里自己写了 `--webrtc-ip-handling-policy` 的不变。
 - 描述文件缺失的内核会明确报错，不再当成 fingerprint-chromium 启动。
 - CDP：新增按实例的入口 `/cdp/<实例名或ID>/`；开启 API 鉴权后，CDP 转发也校验 key。
