@@ -21,6 +21,7 @@
 8 backend/app_update.go
 8 backend/app_utils.go
 21 backend/automation_script_run_playwright.go
+12 backend/bootstrap.go
 3 backend/cmd/profile-recover/core_selection.go
 2 backend/instance_window_marker.go
 2 backend/instance_window_marker_windows.go
@@ -44,6 +45,7 @@
 12 backend/internal/browser/types.go
 10 backend/internal/config/config.go
 19 backend/internal/config/config_defaults.go
+13 backend/internal/config/config_io.go
 72 backend/internal/database/open_recovery.go
 34 backend/internal/database/schema_reconcile.go
 32 backend/internal/database/sqlite.go

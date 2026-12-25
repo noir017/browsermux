@@ -19,15 +19,23 @@ func LoadConfig(path string) (*Config, error) {
 		return cfg, nil
 	}
 
-	// 配置文件存在但内容损坏时，自动备份并重建默认配置，避免启动阶段反复报错。
-	if data, readErr := os.ReadFile(path); readErr == nil && len(data) > 0 {
+	// 配置文件存在但内容损坏时，自动备份，再用副本恢复；没有副本才重建默认配置，避免启动阶段反复报错。
+	data, readErr := os.ReadFile(path)
+	if readErr == nil && len(data) > 0 {
 		backupPath := fmt.Sprintf("%s.broken-%s", path, time.Now().Format("20060102-150405"))
 		if writeErr := os.WriteFile(backupPath, data, 0644); writeErr != nil {
 			return appconfig.DefaultConfig(), fmt.Errorf("加载配置失败: %w；备份损坏配置失败: %v", err, writeErr)
 		}
 	}
 
+	if restored := muxRestoreConfig(path, err); restored != nil {
+		return restored, nil
+	}
+
 	defaultCfg := appconfig.DefaultConfig()
+	if readErr != nil {
+		return defaultCfg, err // 没有读取权限等：文件可能是好的，不能用默认配置盖掉
+	}
 	repairedConfig = true
 	if repairedConfig {
 		if saveErr := os.MkdirAll(filepath.Dir(path), 0755); saveErr != nil {
