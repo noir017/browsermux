@@ -1,6 +1,7 @@
 package launchcode
 
 import (
+	"fmt"
 	"mime"
 	"net"
 	"net/http"
@@ -16,12 +17,46 @@ import (
 // 命令行工具、脚本和 Playwright 不带 Origin、Sec-Fetch-Site，不受影响。
 func (s *LaunchServer) requestGuardMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if status, reason := checkRequestSource(r); reason != "" {
+		status, reason := s.checkRequestHost(r)
+		if reason == "" {
+			status, reason = checkRequestSource(r)
+		}
+		if reason != "" {
 			writeJSON(w, status, map[string]interface{}{"ok": false, "error": reason})
 			return
 		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+// checkRequestHost 防 DNS rebinding：攻击者把自己的域名解析到 127.0.0.1 后，他的网页对
+// 浏览器来说就是同源的，能读写全部接口，只有 Host 仍是他的域名。
+//
+// 应用放在转发之后（容器 relay、ssh -R）时，请求也从回环地址进来，Host 是对外地址，
+// 要用 SetAllowedHosts 列出来才放行。
+func (s *LaunchServer) checkRequestHost(r *http.Request) (status int, reason string) {
+	localAddr, ok := r.Context().Value(http.LocalAddrContextKey).(net.Addr)
+	if !ok || localAddr == nil || !isLoopbackHost(localAddr.String()) || isLoopbackHost(r.Host) {
+		return http.StatusOK, ""
+	}
+	if allowed := s.allowedHosts.Load(); allowed != nil {
+		if _, ok := (*allowed)[hostnameOf(r.Host)]; ok {
+			return http.StatusOK, ""
+		}
+	}
+	return http.StatusForbidden, fmt.Sprintf("forbidden: invalid Host header %q; to allow access through this address, add it to mcp.allowed_hosts in config.yaml", r.Host)
+}
+
+// SetAllowedHosts 设置除本机地址外允许的 Host 主机名，端口不参与比对：
+// 转发的对外端口与实际监听端口本来就不同。
+func (s *LaunchServer) SetAllowedHosts(hosts []string) {
+	allowed := make(map[string]struct{}, len(hosts))
+	for _, host := range hosts {
+		if name := hostnameOf(host); name != "" {
+			allowed[name] = struct{}{}
+		}
+	}
+	s.allowedHosts.Store(&allowed)
 }
 
 // checkRequestSource 判断请求是不是网页发来的，允许时返回空原因。

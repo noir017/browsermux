@@ -79,10 +79,10 @@ func TestStatelessModeWorks(t *testing.T) {
 	}
 }
 
-// TestRejectsNonLocalhostHostHeader 确认 SDK 自带的 DNS rebinding 防护生效。
+// TestRejectsNonLocalhostHostHeader 确认挂到 LaunchServer 上之后 DNS rebinding 防护生效。
 // 这是把端点绑在本机时的一道重要防线：恶意网页无法通过 DNS 重绑定驱动本地服务。
 func TestRejectsNonLocalhostHostHeader(t *testing.T) {
-	endpoint := newHTTPTestServer(t, &fakeProvider{}, Options{})
+	endpoint := newLaunchServerTestEndpoint(t)
 
 	request, err := http.NewRequest(http.MethodPost, endpoint, nil)
 	if err != nil {

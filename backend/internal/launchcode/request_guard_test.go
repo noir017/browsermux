@@ -128,3 +128,47 @@ func TestGuardAllowsLocalClients(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) { tc.run(t, newGuardFixture(t)) })
 	}
 }
+
+// DNS rebinding：攻击者把自己的域名解析到 127.0.0.1，网页就成了同源，只有 Host 会露馅。
+func TestGuardRejectsUnknownHostOnEveryPath(t *testing.T) {
+	for _, path := range []string{"/api/launch/logs", "/api/launch/CODE", "/cdp/shop-a/json/list", "/json/list", "/mcp"} {
+		for _, host := range []string{"evil.example", "evil.example:19876", "127.0.0.1.evil.example", "10.0.0.31:19877"} {
+			t.Run(path+" "+host, func(t *testing.T) {
+				fx := newGuardFixture(t)
+				guardCase{method: http.MethodGet, path: path,
+					header: map[string]string{"Host": host, "Sec-Fetch-Site": "same-origin"}, want: http.StatusForbidden}.run(t, fx)
+				if n := fx.starter.starts.Load(); n != 0 {
+					t.Errorf("被拒绝的请求启动了浏览器 %d 次", n)
+				}
+			})
+		}
+	}
+}
+
+func TestGuardAllowsLoopbackHost(t *testing.T) {
+	for _, host := range []string{"localhost:19876", "LOCALHOST", "127.0.0.1", "[::1]:19876"} {
+		for _, path := range []string{"/api/launch/logs", "/cdp/shop-a/json/list", "/json/list"} {
+			guardCase{method: http.MethodGet, path: path, header: map[string]string{"Host": host}, want: http.StatusOK}.run(t, newGuardFixture(t))
+		}
+	}
+}
+
+// 经转发访问时把对外地址列入白名单，所有接口都可用；没列出的地址仍然拒绝。
+func TestGuardAllowedHostsCoverEveryPath(t *testing.T) {
+	for _, path := range []string{"/api/launch/logs", "/cdp/shop-a/json/list", "/json/list"} {
+		for host, want := range map[string]int{
+			"10.0.0.31:19877": http.StatusOK, "Browser.Example": http.StatusOK, "localhost": http.StatusOK,
+			"10.0.0.32:19877": http.StatusForbidden, "browser.example.evil.example": http.StatusForbidden,
+		} {
+			fx := newGuardFixture(t)
+			fx.server.SetAllowedHosts([]string{"10.0.0.31", " browser.example:19877 ", ""})
+			guardCase{method: http.MethodGet, path: path, header: map[string]string{"Host": host}, want: want}.run(t, fx)
+		}
+	}
+	// 从转发地址打开的调试页面，Origin 就是这个地址；别的网站仍然拒绝。
+	for origin, want := range map[string]int{"http://10.0.0.31:19877": http.StatusOK, "https://evil.example": http.StatusForbidden} {
+		fx := newGuardFixture(t)
+		fx.server.SetAllowedHosts([]string{"10.0.0.31"})
+		guardCase{method: http.MethodGet, path: "/json/list", header: map[string]string{"Host": "10.0.0.31:19877", "Origin": origin}, want: want}.run(t, fx)
+	}
+}

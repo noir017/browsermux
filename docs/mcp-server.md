@@ -79,9 +79,8 @@ stdio 方式不需要额外配置，桥接进程会自己读取本地配置并�
 
 - 带有其他网站的 `Origin`，或者 `Sec-Fetch-Site` 是 `cross-site`、`same-site` 的请求返回 403。
   命令行工具、脚本和 Playwright 不带这些头，不受影响；在地址栏直接打开也可以。
+- `Host` 不是本机地址的请求返回 403，防止恶意网页把自己的域名解析到本机（DNS rebinding）。
 - 有正文的请求必须带 `Content-Type: application/json`，否则返回 415。
-
-`/mcp` 还启用了 DNS rebinding 防护（非本机 Host 头会被拒绝）。
 
 ### 经转发从其他机器访问
 
@@ -89,10 +88,11 @@ stdio 方式不需要额外配置，桥接进程会自己读取本地配置并�
 Host 头却是对外地址，上面的防护会把它们一律拒掉：
 
 ```
-Forbidden: invalid Host header "10.0.0.31:19877"
+forbidden: invalid Host header "10.0.0.31:19877"; to allow access through this address, ...
 ```
 
-在 `mcp.allowed_hosts` 里列出客户端实际使用的对外地址即可放行（只写主机名，端口不参与比对）：
+在 `mcp.allowed_hosts` 里列出客户端实际使用的对外地址，重启后放行（只写主机名，端口不参与比对）。
+它对 `/mcp`、`/api/*` 和 CDP 入口都有效，与 MCP 开没开无关：
 
 ```yaml
 mcp:
@@ -102,7 +102,7 @@ mcp:
 
 防护本身仍然有效：DNS rebinding 攻击带的是攻击者自己的域名，不会落在白名单里。
 本机直连和 `ssh -L` 转发（Host 为 localhost）一直可用，不需要配置。
-注意 Launch API 本身没有这层 Host 检查，对外暴露端口前请开启 `launch_server.auth`。
+它只防网页，不验证身份：能连到转发端口的人都能用，对外暴露端口前请开启 `launch_server.auth`。
 
 ## 配置项
 
@@ -111,7 +111,7 @@ mcp:
     enabled: true      # 是否启用 MCP 服务
     path: /mcp         # 挂载路径
     stateless: false   # 无状态模式，不维护会话；此时 GET/DELETE 返回 405
-    allowed_hosts: []  # 经转发访问时额外放行的 Host 主机名，见「经转发从其他机器访问」
+    allowed_hosts: []  # 经转发访问时额外放行的 Host 主机名，对所有接口生效，见「经转发从其他机器访问」
 ```
 
 端口和鉴权在 `launch_server` 段配置，不在这里重复。

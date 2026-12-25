@@ -30,6 +30,10 @@ func applyMCPConfigTo(server *launchcode.LaunchServer, cfg *config.Config, versi
 	if server == nil {
 		return
 	}
+	// 白名单对所有接口生效，与 MCP 开没开无关。
+	if cfg != nil {
+		server.SetAllowedHosts(cfg.MCP.AllowedHosts)
+	}
 	if cfg == nil || !cfg.MCP.Enabled {
 		server.SetMCPHandler("", nil)
 		return
@@ -39,10 +43,7 @@ func applyMCPConfigTo(server *launchcode.LaunchServer, cfg *config.Config, versi
 	if path == "" {
 		path = config.DefaultMCPPath
 	}
-	server.SetMCPHandler(path, mcpserver.New(server, version).Handler(mcpserver.Options{
-		Stateless:    cfg.MCP.Stateless,
-		AllowedHosts: cfg.MCP.AllowedHosts,
-	}))
+	server.SetMCPHandler(path, mcpserver.New(server, version).Handler(mcpserver.Options{Stateless: cfg.MCP.Stateless}))
 }
 
 // currentExecutablePath 返回当前进程的可执行文件路径。
