@@ -195,3 +195,128 @@ func TestShutdownForcesUnresponsiveBrowsers(t *testing.T) {
 	}
 	assertStopped(t, app)
 }
+
+// restartLifecycleApp 模拟程序崩溃后重开：浏览器还开着，新的 App 什么都不知道。
+func restartLifecycleApp(t *testing.T, app *App) (*App, *BrowserProfile) {
+	t.Helper()
+	core, _ := app.browserMgr.GetCore("k")
+	next, profile := newKernelTestApp(t, "chromium", core.CorePath)
+	profile.UserDataDir = app.browserMgr.Profiles[profile.ProfileId].UserDataDir
+	return next, profile
+}
+
+func TestRestartTakesOverRunningBrowser(t *testing.T) {
+	// macOS 的默认数据目录在 Application Support 下，路径里有空格。
+	for name, userDataDir := range map[string]string{"普通目录": "p1", "目录带空格": "Application Support p1"} {
+		for _, recover := range []bool{true, false} {
+			t.Run(fmt.Sprintf("%s/启动时恢复=%v", name, recover), func(t *testing.T) {
+				before, profile, logPath := newLifecycleTestApp(t, false)
+				profile.UserDataDir = userDataDir
+				if _, err := before.BrowserInstanceStart(profile.ProfileId); err != nil {
+					t.Fatal(err)
+				}
+				started := before.browserMgr.List()[0]
+				monitor := monitorOf(before, profile.ProfileId)
+				t.Cleanup(func() { _ = monitor.cmd.Process.Kill() })
+
+				after, recovered := restartLifecycleApp(t, before)
+				if recover {
+					after.recoverBrowserRuntimeStates()
+					if !recovered.Running || recovered.Pid != started.Pid || recovered.DebugPort != started.DebugPort {
+						t.Fatalf("重开后应当显示运行中: %+v", recovered)
+					}
+				}
+				again, err := after.BrowserInstanceStart(profile.ProfileId)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if !again.Running || again.DebugPort != started.DebugPort {
+					t.Errorf("应当返回已经开着的实例: %+v", again)
+				}
+				opened := 0
+				for _, args := range kerneltest.Launches(t, logPath) {
+					if strings.Contains(strings.Join(args, " "), "--user-data-dir=") {
+						opened++ // 其余是查询版本号
+					}
+				}
+				if opened != 1 {
+					t.Errorf("不应再开第二个浏览器，实际启动了 %d 次", opened)
+				}
+				if _, err := after.BrowserInstanceStop(profile.ProfileId); err != nil {
+					t.Fatal(err)
+				}
+				select {
+				case <-monitor.Done():
+				case <-time.After(5 * time.Second):
+					t.Error("停止后浏览器还开着")
+				}
+				// 等原来的 App 也发现浏览器关了，再做清理。
+				for deadline := time.Now().Add(5 * time.Second); before.browserMgr.List()[0].Running && time.Now().Before(deadline); {
+					time.Sleep(20 * time.Millisecond)
+				}
+			})
+		}
+	}
+}
+
+// 实例很多时，开机恢复不能每个实例查一次进程：Windows 上每次要将近一秒。
+func TestRecoveryListsProcessesOnce(t *testing.T) {
+	app, profile, _ := newLifecycleTestApp(t, false)
+	addProfiles(app, profile, 30)
+	calls := 0
+	original := muxListBrowserProcesses
+	muxListBrowserProcesses = func() ([]browserUserDataProcess, error) {
+		calls++
+		return nil, nil
+	}
+	t.Cleanup(func() { muxListBrowserProcesses = original })
+	app.recoverBrowserRuntimeStates()
+	if calls != 1 {
+		t.Errorf("查询了 %d 次进程", calls)
+	}
+}
+
+func TestUsesUserDataDir(t *testing.T) {
+	for _, item := range []struct {
+		commandLine, dir string
+		want             bool
+	}{
+		{"chrome --user-data-dir=/data/p1 --remote-debugging-port=1", "/data/p1", true},
+		{"chrome --user-data-dir=/data/p1", "/data/p1", true},
+		{"chrome --user-data-dir=/data/p10 --remote-debugging-port=1", "/data/p1", false},
+		{"chrome --user-data-dir=/data/p1/ --remote-debugging-port=1", "/data/p1", true},
+		{"chrome --user-data-dir=/data/p1/sub --remote-debugging-port=1", "/data/p1", false},
+		// ps 的输出没有引号。
+		{"chrome --user-data-dir=/Application Support/p 1 --remote-debugging-port=1", "/Application Support/p 1", true},
+		{"chrome --user-data-dir=/Application Support/p 1 --remote-debugging-port=1", "/Application Support/p", false},
+		{"chrome --user-data-dir=/Application Support/p 1 --remote-debugging-port=1", "/Application", false},
+		// Windows 会把带空格的参数整个放进引号。
+		{`"chrome.exe" "--user-data-dir=/Ant Browser/p 1" --remote-debugging-port=1`, "/Ant Browser/p 1", true},
+		{`"chrome.exe" --user-data-dir="/Ant Browser/p 1" --remote-debugging-port=1`, "/Ant Browser/p 1", true},
+	} {
+		if got := muxUsesUserDataDir(item.commandLine, item.dir); got != item.want {
+			t.Errorf("%s 用的是 %s = %v", item.commandLine, item.dir, got)
+		}
+	}
+}
+
+// Windows 上重开程序会清掉上次留下的代理进程，接管回来的浏览器就断网了，要告诉用户。
+func TestRecoveryWarnsAboutLostProxy(t *testing.T) {
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	args := "chrome --user-data-dir=/data/p1 --proxy-server=socks5://" + listener.Addr().String() + " --remote-debugging-port=1"
+	if warning := muxLostProxyWarning(args); warning != "" {
+		t.Errorf("代理还在时不应提示: %s", warning)
+	}
+	_ = listener.Close()
+	if muxLostProxyWarning(args) == "" {
+		t.Error("本机代理已经断开，应当提示")
+	}
+	for _, args := range []string{"chrome --user-data-dir=/data/p1", "chrome --proxy-server=http://proxy.example.com:8080"} {
+		if warning := muxLostProxyWarning(args); warning != "" {
+			t.Errorf("%s：不应提示 %s", args, warning)
+		}
+	}
+}
