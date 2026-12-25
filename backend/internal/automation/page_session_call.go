@@ -2,10 +2,19 @@ package automation
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
 )
+
+// pageCommandGrace 是在指令自身的超时之外多等的时间。Node 侧执行指令本身也有超时，
+// 留出余量，避免 Go 先超时把会话判死。
+var pageCommandGrace = 10 * time.Second
+
+// errPageCommandNotSent 表示指令没有发给浏览器，换个会话重来不会重复执行。
+// call 返回的其他错误都发生在发出之后：操作可能已经执行，不能重来。
+var errPageCommandNotSent = errors.New("操作没有执行")
 
 // 单个会话的 NDJSON 一问一答。
 //
@@ -15,7 +24,8 @@ import (
 
 // call 发送一条指令并等待其响应。
 //
-// 返回 error 表示会话本身出了问题（管道断了、超时、进程死了），调用方应丢弃会话；
+// 返回 error 表示会话本身出了问题（管道断了、超时、进程死了），调用方应丢弃会话，
+// 只有 errPageCommandNotSent 可以换个会话重来；
 // 指令自身执行失败通过 PageStepResult.OK=false 表达，不算 error。
 func (s *pageSession) call(command PageCommand, timeout time.Duration) (PageStepResult, error) {
 	action := strings.TrimSpace(command.Action)
@@ -30,7 +40,7 @@ func (s *pageSession) call(command PageCommand, timeout time.Duration) (PageStep
 	defer s.mu.Unlock()
 
 	if s.closed {
-		return PageStepResult{}, fmt.Errorf("页面会话已关闭")
+		return PageStepResult{}, fmt.Errorf("%w：页面会话已关闭", errPageCommandNotSent)
 	}
 
 	s.nextID++
@@ -40,13 +50,15 @@ func (s *pageSession) call(command PageCommand, timeout time.Duration) (PageStep
 	if err != nil {
 		return PageStepResult{}, fmt.Errorf("序列化页面指令失败: %w", err)
 	}
-	if _, err := s.proc.Write(line); err != nil {
+	if written, err := s.proc.Write(line); err != nil {
 		s.markClosed()
-		return PageStepResult{}, fmt.Errorf("页面会话已断开: %w", err)
+		if written > 0 {
+			return PageStepResult{}, fmt.Errorf("页面会话已断开: %w", err)
+		}
+		return PageStepResult{}, fmt.Errorf("%w：页面会话已断开: %v", errPageCommandNotSent, err)
 	}
 
-	// Node 侧执行指令本身也有超时，这里再宽限一点，避免 Go 先超时把会话判死。
-	envelope, err := s.readEnvelope(id, timeout+10*time.Second)
+	envelope, err := s.readEnvelope(id, timeout+pageCommandGrace)
 	if err != nil {
 		s.markClosed()
 		return PageStepResult{}, err

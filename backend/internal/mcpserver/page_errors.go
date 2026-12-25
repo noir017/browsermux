@@ -108,6 +108,8 @@ func classifyPageError(raw string) string {
 	switch {
 	case strings.HasPrefix(lower, "ref not found:"):
 		return "ref_stale"
+	case strings.HasPrefix(raw, "操作没有执行"):
+		return "not_executed"
 	case strings.Contains(raw, "页面会话响应超时"):
 		return "session_timeout"
 	case strings.Contains(raw, "页面会话已断开"),
@@ -115,6 +117,9 @@ func classifyPageError(raw string) string {
 		strings.Contains(raw, "页面会话已关闭"),
 		strings.Contains(lower, "target page, context or browser has been closed"):
 		return "session_lost"
+	case strings.LastIndex(lower, "- performing ") > strings.LastIndex(lower, "- retrying "):
+		// 最后一次尝试已经把点击发给了页面，处理函数没跑完就超时了。
+		return "maybe_executed"
 	case strings.Contains(lower, "intercepts pointer events"):
 		return "element_obstructed"
 	case strings.Contains(lower, "element is not visible"),
@@ -133,6 +138,9 @@ func classifyPageError(raw string) string {
 		return "navigation_interrupted"
 	case strings.Contains(lower, "net::err_"):
 		return "navigation_failed"
+	case pageTimedOut(lower) && (strings.Contains(lower, "- attempting ") || strings.Contains(lower, "- elementhandle.")):
+		// 元素已经找到、操作已经开始，不是没找到元素。
+		return "maybe_executed"
 	case strings.Contains(lower, "waiting for locator"),
 		strings.Contains(lower, "waiting for selector"),
 		strings.Contains(lower, "waiting for element"):
@@ -160,18 +168,20 @@ var pageFailureHints = map[string]string{
 	"element_detached":       "页面已重新渲染，旧元素已脱离 DOM；重新 snapshot 后使用新的 selector",
 	"navigation_interrupted": "导航被新的跳转或页面关闭打断；等页面稳定后重试，必要时重新 goto",
 	"navigation_failed":      "导航没有完成；检查 URL、实例代理和网络连通性，确认后重试",
-	"session_timeout":        "页面在超时内没有响应；稍后重试，持续出现时用 ant_page_release 释放会话后重连",
-	"session_lost":           "浏览器连接已断开；确认实例仍在运行，重新调用页面工具会自动重建会话",
+	"not_executed":           "操作没有发给浏览器，可以直接重试；仍然失败时确认实例是否在运行",
+	"maybe_executed":         "操作已经开始但没等到结果，可能已经执行；先用 ant_page_snapshot 看页面现状再决定，不要直接重试",
+	"session_timeout":        "页面在超时内没有响应，操作可能已经执行；先用 ant_page_snapshot 看页面现状再决定，不要直接重试",
+	"session_lost":           "浏览器连接中途断开，操作可能已经执行；再次调用页面工具会自动重建会话，先用 ant_page_snapshot 看页面现状再决定，不要直接重试",
 	"timeout":                "操作在超时内没有完成；确认页面已加载，必要时增大 timeoutMs 后重试",
 	"page_error":             "页面操作失败；先用 ant_page_snapshot 确认当前页面状态，再决定下一步",
 }
 
 // pageFailureRetryable 表示原样重试是否可能成功。
-// 需要先换 selector 或重新观察页面的失败不在此列，避免模型原地打转。
+// 需要先换 selector 或重新观察页面的失败不在此列，避免模型原地打转；
+// 可能已经执行的操作也不在此列，照原样重试会重复提交。
 var pageFailureRetryable = map[string]bool{
 	"navigation_interrupted": true,
 	"navigation_failed":      true,
-	"session_timeout":        true,
-	"session_lost":           true,
+	"not_executed":           true,
 	"timeout":                true,
 }

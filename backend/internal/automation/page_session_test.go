@@ -31,6 +31,7 @@ type fakeSessionProcess struct {
 	mu       sync.Mutex
 	commands []string
 	killed   bool
+	onKill   func() // 每次 Kill 都调用，用来模拟断开后马上重建会话
 }
 
 func newFakeProcess(respond func(id int64, action string, args map[string]any) string) *fakeSessionProcess {
@@ -67,6 +68,9 @@ func (p *fakeSessionProcess) Write(data []byte) (int, error) {
 func (p *fakeSessionProcess) Stdout() io.Reader { return p.pr }
 
 func (p *fakeSessionProcess) Kill() error {
+	if p.onKill != nil {
+		p.onKill()
+	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if p.killed {

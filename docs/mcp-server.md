@@ -192,6 +192,9 @@ e4 button "Sign in"
 `busy`（到上限仍在变化）、`newTabs`（新开的标签页）；传 `snapshot: true`
 会附上动作后的快照，省一次往返。
 
+操作不会自动重做。超时或连接中途断开时，操作可能已经执行，报错里会写明并标 `retryable: false`，
+先看页面现状再决定要不要重来；确定没有发给浏览器的报 `not_executed`，可以直接重试。
+
 `ant_page_evaluate` 会在页面里执行任意 JavaScript。它没有突破既有权限边界
 （MCP 只监听 localhost 且受 API Key 保护，`ant_script_run` 早已能跑任意 Node 代码），
 但仍建议只在快照和抽取覆盖不到时使用。
