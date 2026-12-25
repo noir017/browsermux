@@ -2,6 +2,7 @@ package backend
 
 import (
 	"ant-chrome/backend/internal/browser"
+	"cmp"
 	"database/sql"
 	"encoding/json"
 	"fmt"
@@ -116,7 +117,7 @@ func backupLoadProfileExtensionRuntimePathRecords(tx *sql.Tx) ([]backupProfileEx
 }
 
 func (a *App) backupRepairExtensionPathRecord(tx *sql.Tx, record backupExtensionPathRecord, issues *[]error) error {
-	extensionID := browser.NormalizeExtensionID(record.extensionID)
+	extensionID := cmp.Or(browser.NormalizeExtensionID(record.extensionID), browser.BuiltinExtensionID(record.extensionID))
 	if extensionID == "" {
 		if strings.TrimSpace(record.installDir) != "" || strings.TrimSpace(record.packagePath) != "" {
 			*issues = append(*issues, fmt.Errorf("插件 ID 无效，无法重建迁移路径: %q", record.extensionID))

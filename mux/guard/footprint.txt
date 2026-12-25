@@ -1,6 +1,7 @@
 3 backend/app.go
 6 backend/app_backup_data_merge.go
 3 backend/app_backup_data_merge_mapping_sql.go
+3 backend/app_backup_extension_repair.go
 1 backend/app_backup_import_flow.go
 1 backend/app_backup_import_tracker.go
 3 backend/app_browser_config_api.go
