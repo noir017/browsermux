@@ -320,3 +320,51 @@ func TestRecoveryWarnsAboutLostProxy(t *testing.T) {
 		}
 	}
 }
+
+// newLauncherTestApp 的内核是一段启动脚本，脚本里用 $BROWSER 表示真正的（假）浏览器。
+func newLauncherTestApp(t *testing.T, script string) (*App, *BrowserProfile) {
+	t.Helper()
+	root := t.TempDir()
+	kerneltest.Install(t, filepath.Join(root, "real"), "browser", false)
+	coreDir := filepath.Join(root, "chrome", "chromium")
+	if err := os.MkdirAll(coreDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	script = "#!/bin/sh\n[ \"$1\" = --version ] && exit 0\nBROWSER='" + filepath.Join(root, "real", "browser") + "'\n" + script + "\n"
+	if err := os.WriteFile(filepath.Join(coreDir, "chrome"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return newKernelTestApp(t, "chromium", coreDir)
+}
+
+// 内核缺文件或缺系统库时会马上退出，不应当再等 15 秒。
+func TestStartFailsFastWhenBrowserCrashes(t *testing.T) {
+	app, profile := newLauncherTestApp(t, "echo 'error while loading shared libraries: libfoo.so' >&2; exit 127")
+	started := time.Now()
+	_, err := app.BrowserInstanceStart(profile.ProfileId)
+	if elapsed := time.Since(started); elapsed > 2*time.Second {
+		t.Errorf("用了 %s 才报错", elapsed)
+	}
+	if err == nil || !strings.Contains(err.Error(), "libfoo.so") {
+		t.Errorf("应当说明原因: %v", err)
+	}
+}
+
+// 有些内核是启动器先退出、浏览器随后才就绪，这时仍然要等。
+func TestStartWaitsForDetachedBrowser(t *testing.T) {
+	for name, script := range map[string]string{
+		"启动器正常退出":           `(sleep 1.5; exec "$BROWSER" "$@") >/dev/null 2>&1 & exit 0`,
+		"启动器返回错误码，但浏览器已经打开": `(sleep 1.5; exec "$BROWSER" "$@") >/dev/null 2>&1 & exit 1`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			app, profile := newLauncherTestApp(t, script)
+			started, err := app.BrowserInstanceStart(profile.ProfileId)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !started.Running || !started.DebugReady {
+				t.Errorf("启动后的状态: %+v", started)
+			}
+		})
+	}
+}

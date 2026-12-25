@@ -4,6 +4,7 @@
 3 backend/app_browser_fingerprint_matrix.go
 2 backend/app_browser_fingerprint_page.go
 3 backend/app_browser_fingerprint_registry.go
+4 backend/app_instance_debug_ready.go
 5 backend/app_instance_launch_args.go
 6 backend/app_instance_process_control.go
 8 backend/app_instance_runtime_recovery.go
