@@ -39,6 +39,7 @@
   ],
   "fingerprint": {
     "mode": "rules",
+    "marker": "fingerprint-platform",
     "seed": {
       "min": 10000,
       "max": 99999

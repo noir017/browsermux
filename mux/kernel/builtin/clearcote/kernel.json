@@ -27,6 +27,7 @@
   ],
   "fingerprint": {
     "mode": "rules",
+    "marker": "fingerprint-platform",
     "expect": {
       "deviceMemory": [
         "--fingerprint-device-memory"

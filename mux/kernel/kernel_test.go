@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 func mustGet(t *testing.T, id string) *Spec {
@@ -40,6 +41,7 @@ func TestParseRejectsInvalidSpecs(t *testing.T) {
 		"环境变量前缀过宽":        `{` + base + `,"env":["P"],"fingerprint":{"mode":"rules"}}`,
 		"改名没有目标":          `{` + base + `,"fingerprint":{"mode":"rules","args":[{"name":"--a","action":"rename"}]}}`,
 		"改名后又命中丢弃规则":      `{` + base + `,"fingerprint":{"mode":"rules","args":[{"name":"--a","action":"rename","to":"--b"},{"name":"--b","action":"drop"}]}}`,
+		"标记太短":            `{` + base + `,"fingerprint":{"mode":"rules","marker":"chrome"}}`,
 		"重复的规则":           `{` + base + `,"fingerprint":{"mode":"rules","args":[{"name":"--a"},{"name":"--A"}]}}`,
 		"版本正则没有分组":        `{` + base + `,"version":{"dirName":"^x"},"fingerprint":{"mode":"rules"}}`,
 		"未知的期望字段":         `{` + base + `,"fingerprint":{"mode":"rules","expect":{"nope":["--a"]}}}`,
@@ -242,6 +244,65 @@ func TestVersionSources(t *testing.T) {
 	}
 	if runs, _ := os.ReadFile(filepath.Join(filepath.Dir(exe), "runs")); strings.Count(string(runs), "run") != 1 {
 		t.Errorf("同一个程序只应执行一次 --version，实际 %q", runs)
+	}
+}
+
+// writeProgram 写一个和浏览器本体差不多大的文件，text 放在正好跨过读取分块的位置。
+func writeProgram(t *testing.T, path, text string) {
+	t.Helper()
+	writeExecutable(t, path, "x")
+	file, err := os.OpenFile(path, os.O_WRONLY, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer file.Close()
+	if err := file.Truncate(minProgramSize + 1); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := file.WriteAt([]byte(text), 1<<20-5); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestEvidence(t *testing.T) {
+	const marker = "fingerprint-platform"
+	spec := mustGet(t, FingerprintChromium)
+	root := t.TempDir()
+	at := func(parts ...string) string { return filepath.Join(append([]string{root}, parts...)...) }
+
+	writeProgram(t, at("real", "chrome"), marker)
+	writeProgram(t, at("plain", "chrome"), "fingerprint")
+	writeExecutable(t, at("script", "chrome"), "#!/bin/sh\nexec /opt/chrome \"$@\"\n")
+	// Windows 和 macOS 的主程序只是一个壳。
+	for name, text := range map[string]string{"win": marker, "win-plain": ""} {
+		writeExecutable(t, at(name, "chrome.exe"), "x")
+		writeProgram(t, at(name, "142.0.7444.175", "chrome.dll"), text)
+	}
+	writeExecutable(t, at("mac", "Chromium.app", "Contents", "MacOS", "Chromium"), "x")
+	writeProgram(t, at("mac", "Chromium.app", "Contents", "Frameworks", "Chromium Framework.framework", "Versions", "142.0.7444.175", "Chromium Framework"), marker)
+
+	for path, want := range map[string]Evidence{
+		at("real", "chrome"): EvidenceFound, at("plain", "chrome"): EvidenceMissing,
+		at("script", "chrome"): EvidenceUnknown, at("no-such-file"): EvidenceUnknown, "": EvidenceUnknown,
+		at("win", "chrome.exe"): EvidenceFound, at("win-plain", "chrome.exe"): EvidenceMissing,
+		at("mac", "Chromium.app", "Contents", "MacOS", "Chromium"): EvidenceFound,
+	} {
+		for range 2 { // 第二次走缓存，结论要一样
+			if got := spec.Evidence(path); got != want {
+				t.Errorf("%s = %s，应为 %s", strings.TrimPrefix(path, root), got, want)
+			}
+		}
+	}
+	if got := mustGet(t, GenericChromium).Evidence(at("plain", "chrome")); got != EvidenceUnknown {
+		t.Errorf("描述文件没有写标记时不下结论，实际 %s", got)
+	}
+	// 换了程序要重新判断。
+	writeProgram(t, at("plain", "chrome"), marker)
+	if err := os.Chtimes(at("plain", "chrome"), time.Now(), time.Now().Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if got := spec.Evidence(at("plain", "chrome")); got != EvidenceFound {
+		t.Errorf("换程序后仍用旧结论: %s", got)
 	}
 }
 

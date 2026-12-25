@@ -35,6 +35,10 @@ type BrowserCoreCapabilities struct {
 	Checked   bool                      `json:"checked"`
 	CheckedAt string                    `json:"checkedAt"`
 	Results   []BrowserCoreCapabilityOf `json:"results"`
+	// FingerprintNote 不为空表示使用这个内核的实例没有改指纹，或者还不能确认。
+	FingerprintNote string `json:"fingerprintNote"`
+	// SuggestKernel 不为空表示类型选错了，应当改成它。
+	SuggestKernel string `json:"suggestKernel"`
 }
 
 // BrowserCoreCapabilityOf 是单项能力的结果，status 取值见 kernel.Status。
@@ -75,7 +79,7 @@ func (a *App) BrowserCoreCapabilityList() []BrowserCoreCapabilities {
 	list := make([]BrowserCoreCapabilities, 0, len(cores))
 	for _, core := range cores {
 		report, _ := a.mux.capabilities.Report(core.CoreBackend, a.muxCoreIdentity(core))
-		list = append(list, muxCapabilitiesOf(core, report))
+		list = append(list, a.muxCapabilitiesOf(core, report))
 	}
 	return list
 }
@@ -95,7 +99,7 @@ func (a *App) BrowserCoreCheck(coreId string) (BrowserCoreCapabilities, error) {
 	if err != nil {
 		return BrowserCoreCapabilities{}, fmt.Errorf("检测内核失败：%w", err)
 	}
-	return muxCapabilitiesOf(core, report), nil
+	return a.muxCapabilitiesOf(core, report), nil
 }
 
 func (a *App) muxCheckCore(ctx context.Context, core BrowserCore) (kernel.Report, error) {
@@ -167,7 +171,7 @@ func (a *App) muxCheckNewCore(core BrowserCore) {
 	}
 }
 
-func muxCapabilitiesOf(core BrowserCore, report kernel.Report) BrowserCoreCapabilities {
+func (a *App) muxCapabilitiesOf(core BrowserCore, report kernel.Report) BrowserCoreCapabilities {
 	result := BrowserCoreCapabilities{CoreId: core.CoreId, Kernel: core.CoreBackend, Version: report.Version, Checked: !report.CheckedAt.IsZero()}
 	// 识别不出版本号时，记录用的是文件特征，显示时换成浏览器自己报告的版本。
 	if _, version, ok := strings.Cut(report.Browser, "/"); ok && kernel.IsFileIdentity(report.Version) {
@@ -181,5 +185,6 @@ func muxCapabilitiesOf(core BrowserCore, report kernel.Report) BrowserCoreCapabi
 			Id: string(row.ID), Label: row.Label, Status: string(row.Status), Detail: row.Detail,
 		})
 	}
+	result.FingerprintNote, result.SuggestKernel = a.muxFingerprintNote(core)
 	return result
 }

@@ -144,15 +144,37 @@ func TestSaveCoreKeepsOrDetectsKernel(t *testing.T) {
 	}
 }
 
+// putProgram 写一个和浏览器本体差不多大的文件，text 是里面能找到的文字。
+func putProgram(t *testing.T, path, text string) {
+	t.Helper()
+	putExecutable(t, path)
+	if err := os.WriteFile(path, []byte(text), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Truncate(path, 40<<20); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// 类型认错的后果是真实指纹露出去却没有提示，所以要有证据才能认成改过指纹的内核。
 func TestDetectCoreBackend(t *testing.T) {
+	const marker = "fingerprint-platform"
 	root := t.TempDir()
+	chrome := filepath.FromSlash(CoreExecutableCandidates()[0])
 	cloak := filepath.Join(root, "a")
 	putExecutable(t, filepath.Join(cloak, "chromium-148.0.7778.215", kernelExecutable(t, "cloak")))
-	plain := filepath.Join(root, "plain")
-	putExecutable(t, filepath.Join(plain, filepath.FromSlash(CoreExecutableCandidates()[0])))
+	at := func(dir string) string { return filepath.Join(root, dir) }
+	putExecutable(t, filepath.Join(at("plain"), chrome))
+	putProgram(t, filepath.Join(at("chrome-linux"), chrome), "")
+	putProgram(t, filepath.Join(at("ungoogled-chromium-150.0.7871.186-1"), chrome), marker)
+	// 和 Cloak 的目录名一样，里面其实是原版 Chromium。
+	putProgram(t, filepath.Join(at("chromium-142.0.7444.175"), kernelExecutable(t, "cloak")), "")
+	putProgram(t, filepath.Join(at("chromium-146.0.7680.177"), kernelExecutable(t, "cloak")), marker)
 	for dir, want := range map[string]string{
-		cloak: "cloak", plain: kernel.FingerprintChromium, filepath.Join(root, "missing"): kernel.FingerprintChromium,
-		filepath.Join(root, "Clearcote-x"): "clearcote",
+		cloak: "cloak", at("plain"): kernel.GenericChromium, at("missing"): kernel.GenericChromium,
+		at("Clearcote-x"): "clearcote", at("chrome-linux"): kernel.GenericChromium,
+		at("ungoogled-chromium-150.0.7871.186-1"): kernel.FingerprintChromium,
+		at("chromium-142.0.7444.175"):             kernel.GenericChromium, at("chromium-146.0.7680.177"): "cloak",
 	} {
 		if got := DetectCoreBackend(dir); got != want {
 			t.Errorf("DetectCoreBackend(%s) = %q，应为 %q", filepath.Base(dir), got, want)

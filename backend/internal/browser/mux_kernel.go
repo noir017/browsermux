@@ -133,21 +133,30 @@ func (m *Manager) ValidateCorePathForBackend(corePath string, backend string) Co
 	return validateKernelDir(spec, m.ResolveRelativePath(corePath))
 }
 
-// DetectCoreBackend 推断内核目录的类型：先看目录名，再看只有哪种内核才认得里面的程序。
-// 都认不出时按默认内核处理，用户可以在内核管理里改。
+// DetectCoreBackend 推断内核目录的类型：先看目录名，再看程序里有没有改指纹的功能，最后看只有哪种内核才认得里面的程序。
+//
+// 都认不出时按通用 Chromium 处理，用户可以在内核管理里改。不能当成改过指纹的内核：
+// 那样真实指纹露出去了，界面上却显示一切正常。
 func DetectCoreBackend(dir string) string {
-	if spec, ok := kernel.Default().Detect(dir); ok {
-		return spec.ID
-	}
-	if _, _, ok := FindCoreExecutable(dir); ok {
-		return kernel.FingerprintChromium
-	}
-	for _, spec := range kernel.Default().List() {
-		if _, _, ok := spec.FindExecutable(dir); ok {
+	registry := kernel.Default()
+	if spec, ok := registry.Detect(dir); ok {
+		// 目录名可能只是凑巧，例如原版 Chromium 也常放在 chromium-<版本> 里。
+		if exe, _, found := spec.FindExecutable(dir); !found || spec.Evidence(exe) != kernel.EvidenceMissing {
 			return spec.ID
 		}
 	}
-	return kernel.FingerprintChromium
+	if exe, _, ok := FindCoreExecutable(dir); ok {
+		if spec, ok := registry.Get(kernel.FingerprintChromium); ok && spec.Evidence(exe) == kernel.EvidenceFound {
+			return spec.ID
+		}
+		return kernel.GenericChromium
+	}
+	for _, spec := range registry.List() {
+		if _, _, ok := spec.FindExecutable(dir); ok && spec.Fingerprint.Marker == "" {
+			return spec.ID
+		}
+	}
+	return kernel.GenericChromium
 }
 
 // MuxDetectedCore 给自动扫描到的内核补上类型和名称。

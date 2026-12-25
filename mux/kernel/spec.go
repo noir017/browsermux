@@ -64,6 +64,8 @@ type FingerprintSpec struct {
 	Mode FingerprintMode `json:"mode"`
 	Seed SeedRule        `json:"seed,omitempty"`
 	Args []ArgRule       `json:"args,omitempty"`
+	// Marker 是改过指纹的程序文件里必有的一段文字，用来确认类型没有选错。
+	Marker string `json:"marker,omitempty"`
 	// Expect 指明检测页上每个期望值取自哪些参数，按顺序取第一个有值的。
 	Expect map[string][]string `json:"expect,omitempty"`
 }
@@ -212,6 +214,9 @@ func (s *Spec) initFingerprint() error {
 	}
 	if seed := s.Fingerprint.Seed; seed.Min < 0 || seed.Max < seed.Min {
 		return fmt.Errorf("内核 %s 的 fingerprint.seed 区间无效", s.ID)
+	}
+	if marker := s.Fingerprint.Marker; marker != "" && (len(marker) < 8 || len(marker) > 256) {
+		return fmt.Errorf("内核 %s 的 fingerprint.marker 无效：需要 8 到 256 个字节，太短会误判", s.ID)
 	}
 	s.args = make(map[string]ArgRule, len(s.Fingerprint.Args))
 	for index, rule := range s.Fingerprint.Args {

@@ -13,6 +13,12 @@
 
 描述文件在 [mux/kernel/builtin](../mux/kernel/builtin)。
 
+## 自动识别
+
+添加内核时不选类型，会先看目录名，再看程序文件里有没有改指纹的功能（描述文件里的 `fingerprint.marker`）。认不出的一律按 `chromium` 处理，也就是不能改指纹；认错了可以在「内核管理」里改。
+
+类型说能改指纹、程序里却没有这个功能时（例如以前把原版 Chrome 存成了 `fingerprint_chromium`），实例照常启动、参数不变，但内核管理、实例编辑页和启动后的提醒都会写明「没有改指纹」，内核管理里可以一键改成通用 Chromium。
+
 ## 能力检测
 
 新增、导入或下载内核后，程序会用临时用户目录在后台启动它一次（约 3 秒，无窗口），检测能不能接管、写 Cookie、加载插件、种子是否生效等。结果按版本保存，内核升级后会重新检测。「内核管理」里可以手动重新检测，也可以在命令行运行：
@@ -52,6 +58,7 @@ go run ./mux/cmd/kernelcheck -kernel clearcote -dir <内核目录>
 | `fingerprint.mode` | `rules`：按 `args` 处理；`none`：不能改指纹 |
 | `fingerprint.seed` | 自动生成种子的范围，例如 `{"min": 10000, "max": 99999}` |
 | `fingerprint.args` | 参数规则，见下 |
+| `fingerprint.marker` | 改过指纹的程序文件里必有的一段文字，用来确认类型没有选错，例如 `fingerprint-platform`。不写时以能力检测的「指纹种子」为准 |
 | `fingerprint.expect` | 检测页的期望值取自哪些参数 |
 | `adapter` | 适配器程序，见下 |
 

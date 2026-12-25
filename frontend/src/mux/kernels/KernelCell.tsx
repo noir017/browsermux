@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Badge, toast } from '../../shared/components'
-import { checkCore } from './api'
+import { checkCore, changeCoreKernel } from './api'
 import { refreshCoreCapabilities, useCoreCapabilities, useKernelOptions } from './useKernels'
 
 // 刚添加的内核会在后台自动检测，几秒后就有结果。
@@ -11,12 +11,14 @@ interface KernelCellProps {
   name: string
   coreId: string
   kernel?: string
+  onChanged?: () => unknown
 }
 
-export function KernelCell({ name, coreId, kernel }: KernelCellProps) {
+export function KernelCell({ name, coreId, kernel, onChanged }: KernelCellProps) {
   const kernels = useKernelOptions()
   const report = useCoreCapabilities().find(item => item.coreId === coreId)
   const [checking, setChecking] = useState(false)
+  const [changing, setChanging] = useState(false)
   const checked = Boolean(report?.checked)
 
   useEffect(() => {
@@ -42,7 +44,21 @@ export function KernelCell({ name, coreId, kernel }: KernelCellProps) {
     }
   }
 
-  const label = kernels.find(item => item.value === kernel)?.label || kernel || '-'
+  const handleChangeKernel = async (next: string) => {
+    setChanging(true)
+    try {
+      await changeCoreKernel(coreId, next)
+      await Promise.all([refreshCoreCapabilities(), onChanged?.()])
+      toast.success(`内核类型已改为 ${labelOf(next)}`)
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : String(error))
+    } finally {
+      setChanging(false)
+    }
+  }
+
+  const labelOf = (value?: string) => kernels.find(item => item.value === value)?.label || value || '-'
+  const suggest = report?.suggestKernel
   const results = report?.results || []
   const namesOf = (status: string) => results.filter(item => item.status === status).map(item => item.label).join('、')
   const unsupported = namesOf('unsupported')
@@ -55,7 +71,7 @@ export function KernelCell({ name, coreId, kernel }: KernelCellProps) {
     <div className="space-y-1">
       <div className="flex flex-wrap items-center gap-2">
         <span>{name}</span>
-        <Badge variant="default">{label}</Badge>
+        <Badge variant="default">{labelOf(kernel)}</Badge>
       </div>
       <div
         className="text-xs text-[var(--color-text-muted)] leading-5"
@@ -71,6 +87,21 @@ export function KernelCell({ name, coreId, kernel }: KernelCellProps) {
           {checked ? '重新检测' : '检测'}
         </button>
       </div>
+      {report?.fingerprintNote && (
+        <div className="text-xs text-[var(--color-warning)] leading-5">
+          {report.fingerprintNote}
+          {suggest && (
+            <button
+              type="button"
+              className="ml-1 text-[var(--color-primary)] hover:underline disabled:opacity-50"
+              disabled={changing}
+              onClick={e => { e.stopPropagation(); void handleChangeKernel(suggest) }}
+            >
+              改为{labelOf(suggest)}
+            </button>
+          )}
+        </div>
+      )}
     </div>
   )
 }

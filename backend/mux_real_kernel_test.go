@@ -34,7 +34,7 @@ func TestRealKernels(t *testing.T) {
 }
 
 func testRealKernel(t *testing.T, id, coreDir string) {
-	root := t.TempDir()
+	root := realKernelRoot(t)
 	app := NewApp(root)
 	app.config = config.DefaultConfig()
 	app.config.Browser.DefaultStartURLs = []string{}
@@ -70,6 +70,16 @@ func testRealKernel(t *testing.T, id, coreDir string) {
 		}
 	}
 	t.Logf("%s %s 能力: %v", id, capabilities.Version, can)
+	// 自动识别靠程序里的标记，不启动浏览器；它的结论必须和实际换种子的结果一致。
+	core, _ := app.browserMgr.GetCore("k")
+	exe, err := app.browserMgr.ResolveCoreExecutable(core)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fingerprintChromium, _ := kernel.Default().Get(kernel.FingerprintChromium)
+	if evidence := fingerprintChromium.Evidence(exe); evidence == kernel.EvidenceUnknown || (evidence == kernel.EvidenceFound) != can["seed"] {
+		t.Errorf("程序里的标记 = %s，种子实际有效 = %v", evidence, can["seed"])
+	}
 
 	newProfile := func(name string) *BrowserProfile {
 		profile := &BrowserProfile{

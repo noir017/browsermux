@@ -15,6 +15,8 @@ import (
 const (
 	// FingerprintChromium 是默认内核：没有写明内核类型的旧数据都按它处理。
 	FingerprintChromium = "fingerprint_chromium"
+	// GenericChromium 是未改版的 Chromium。认不出的内核都按它处理：不能改指纹。
+	GenericChromium = "chromium"
 
 	specFileName = "kernel.json"
 )
@@ -23,7 +25,7 @@ const (
 var builtinFS embed.FS
 
 // builtinOrder 决定界面上的顺序，也是目录识别的优先顺序。
-var builtinOrder = []string{FingerprintChromium, "cloak", "clearcote", "chromium"}
+var builtinOrder = []string{FingerprintChromium, "cloak", "clearcote", GenericChromium}
 
 // Registry 保存所有已知内核。
 type Registry struct {
