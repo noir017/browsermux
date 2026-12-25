@@ -171,6 +171,17 @@ func (a *App) muxCheckNewCore(core BrowserCore) {
 	}
 }
 
+// muxCheckUpgradedCore 在实例启动后补测没有检测过的版本：系统 Chrome 自动更新、内核自己下载新版时不会经过保存内核。
+// 放在启动成功之后，不拖慢启动。检测失败不会留下记录，所以每个版本只试一次，避免每次启动都多开浏览器。
+func (a *App) muxCheckUpgradedCore(core BrowserCore) {
+	if !a.startupReady.Load() {
+		return
+	}
+	if _, tried := a.mux.checkedOnStart.LoadOrStore(core.CoreBackend+"@"+a.muxCoreIdentity(core), true); !tried {
+		a.muxCheckNewCore(core)
+	}
+}
+
 func (a *App) muxCapabilitiesOf(core BrowserCore, report kernel.Report) BrowserCoreCapabilities {
 	result := BrowserCoreCapabilities{CoreId: core.CoreId, Kernel: core.CoreBackend, Version: report.Version, Checked: !report.CheckedAt.IsZero()}
 	// 识别不出版本号时，记录用的是文件特征，显示时换成浏览器自己报告的版本。

@@ -12,6 +12,8 @@ type muxState struct {
 	capabilities *kernel.Store
 	// checkMu 保证同一时间只检测一个内核，避免批量导入时同时拉起很多浏览器。
 	checkMu sync.Mutex
+	// checkedOnStart 记下启动实例后自动补测过的“内核@版本”，每个版本只试一次。
+	checkedOnStart sync.Map
 
 	// events 和 web 在启动前由 AttachWeb 设置，之后不再改变。
 	events func(name string, data []any)

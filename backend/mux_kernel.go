@@ -79,6 +79,9 @@ func (a *App) muxStartWithPlan(input browserStartInput, plan *browserStartPlan) 
 	plan.extensionWarning = joinBrowserStartWarnings(plan.extensionWarning, doubt)
 
 	profile, err = a.startBrowserProfileWithPlan(input, plan)
+	if err == nil {
+		a.muxCheckUpgradedCore(core)
+	}
 	if input.Silent && errors.Is(err, errSilentLaunchUnsupported) {
 		// 记下来，下次不用再启动失败一次才回退。
 		if saveErr := a.mux.capabilities.Observe(spec.ID, identity, kernel.CapExtensions, kernel.Result{
