@@ -1,0 +1,56 @@
+package backend
+
+import (
+	"os"
+	"path/filepath"
+	"runtime"
+	"strings"
+
+	"ant-chrome/backend/internal/logger"
+)
+
+type proxyWorkdir struct {
+	path  string
+	inUse func(string) bool
+}
+
+// proxyWorkdirs 列出各个连接器存放配置的目录。里面有明文账号密码，过期的都要清掉。
+func (a *App) proxyWorkdirs(inUse func(string) bool) []proxyWorkdir {
+	root := a.browserMgr.ResolveRelativePath(a.config.Browser.UserDataRoot)
+	dirs := []proxyWorkdir{}
+	for _, name := range []string{"_xray", "_singbox", "_mihomo"} {
+		dirs = append(dirs, proxyWorkdir{filepath.Join(root, name), inUse})
+	}
+	if a.mieruMgr != nil {
+		dirs = append(dirs, proxyWorkdir{a.mieruMgr.WorkdirRoot(), func(dir string) bool { return inUse(dir) || a.mieruMgr.UsesWorkdir(dir) }})
+	}
+	return dirs
+}
+
+// tightenPrivateFiles 收紧以前按默认权限写的文件：配置、代理列表、数据库和日志里都有代理账号。
+// 只处理别人能读的，用户自己改过的其他权限不动。
+func (a *App) tightenPrivateFiles() {
+	if runtime.GOOS == "windows" {
+		return
+	}
+	paths := []string{a.resolveAppPath("config.yaml"), a.resolveAppPath("config.yaml.bak"), a.resolveAppPath("proxies.yaml"), a.resolveAppPath("proxies.yaml.bak")}
+	if database := strings.TrimSpace(a.config.Database.SQLite.Path); database != "" {
+		database = a.resolveAppPath(database)
+		paths = append(paths, database, database+"-wal", database+"-shm")
+	}
+	if logFile := strings.TrimSpace(a.config.Logging.FilePath); logFile != "" {
+		logFile = a.resolveAppPath(logFile)
+		extension := filepath.Ext(logFile)
+		rotated, _ := filepath.Glob(strings.TrimSuffix(logFile, extension) + "*" + extension + "*")
+		paths = append(append(paths, logFile), rotated...)
+	}
+	for _, path := range paths {
+		info, err := os.Lstat(path)
+		if err != nil || !info.Mode().IsRegular() || info.Mode().Perm()&0o004 == 0 {
+			continue
+		}
+		if err := os.Chmod(path, info.Mode().Perm()&^0o077); err != nil {
+			logger.New("Cleanup").Warn("收紧文件权限失败", logger.F("file", filepath.Base(path)), logger.F("error", err.Error()))
+		}
+	}
+}

@@ -600,7 +600,7 @@ func (b *MieruBridge) exitErr() error {
 
 func (m *MieruManager) writeClientConfig(key string, clientConfig map[string]interface{}) (string, error) {
 	baseDir := m.resolveWorkdir(key)
-	if err := os.MkdirAll(baseDir, 0o755); err != nil {
+	if err := makePrivateDir(baseDir); err != nil {
 		return "", err
 	}
 	data, err := json.MarshalIndent(clientConfig, "", "  ")
@@ -608,7 +608,7 @@ func (m *MieruManager) writeClientConfig(key string, clientConfig map[string]int
 		return "", err
 	}
 	cfgPath := filepath.Join(baseDir, "client.json")
-	if err := os.WriteFile(cfgPath, data, 0o600); err != nil {
+	if err := writePrivateFile(cfgPath, data); err != nil {
 		return "", err
 	}
 	return cfgPath, nil

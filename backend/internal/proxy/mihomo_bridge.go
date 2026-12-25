@@ -430,7 +430,7 @@ func (m *ClashManager) lockLaunchForKey(key string) func() {
 
 func (m *ClashManager) buildMihomoNodeConfig(key string, node map[string]interface{}, port int, controllerPort int, dnsServers string) (string, error) {
 	baseDir := m.resolveMihomoWorkdir(key)
-	if err := os.MkdirAll(baseDir, 0o755); err != nil {
+	if err := makePrivateDir(baseDir); err != nil {
 		return "", err
 	}
 	name := strings.TrimSpace(getMapString(node, "name"))
@@ -466,7 +466,7 @@ func (m *ClashManager) buildMihomoNodeConfig(key string, node map[string]interfa
 	if err != nil {
 		return "", err
 	}
-	if err := os.WriteFile(cfgPath, data, 0o644); err != nil {
+	if err := writePrivateFile(cfgPath, data); err != nil {
 		return "", err
 	}
 	return cfgPath, nil

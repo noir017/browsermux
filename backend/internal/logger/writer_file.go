@@ -59,7 +59,7 @@ func NewFileWriter(config FileWriterConfig, formatter Formatter) (*FileWriter, e
 	}
 
 	// 打开文件（追加模式）
-	file, err := os.OpenFile(config.FilePath, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0644)
+	file, err := os.OpenFile(config.FilePath, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0600)
 	if err != nil {
 		return nil, fmt.Errorf("failed to open log file: %w", err)
 	}

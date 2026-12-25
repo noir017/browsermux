@@ -99,14 +99,13 @@ func (a *App) runRuntimeCleanupOnce() {
 	workdirCutoff := now.AddDate(0, 0, -a.proxyWorkdirRetentionDays())
 	matcher := newRuntimePathMatcher()
 	if a.browserMgr != nil {
-		root := a.browserMgr.ResolveRelativePath(a.config.Browser.UserDataRoot)
-		for _, name := range []string{"_xray", "_singbox"} {
-			dir := filepath.Join(root, name)
-			if count, bytesRemoved, err := pruneProxyWorkdirs(dir, workdirCutoff, matcher.InUse); err != nil {
+		for _, workdir := range a.proxyWorkdirs(matcher.InUse) {
+			dir := workdir.path
+			if count, bytesRemoved, err := pruneProxyWorkdirs(dir, workdirCutoff, workdir.inUse); err != nil {
 				log.Warn("清理内核工作目录失败", logger.F("dir", dir), logger.F("error", err))
 			} else if count > 0 {
 				log.Info("已清理内核工作目录",
-					logger.F("dir", name),
+					logger.F("dir", filepath.Base(dir)),
 					logger.F("count", count),
 					logger.F("bytes", bytesRemoved),
 				)
@@ -115,6 +114,7 @@ func (a *App) runRuntimeCleanupOnce() {
 	}
 
 	a.cleanupStaleProfileLocks(log, matcher)
+	a.tightenPrivateFiles()
 }
 
 func (a *App) automationRunRetentionDays() int {
