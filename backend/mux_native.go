@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	goruntime "runtime"
 	"strings"
 	"time"
 
@@ -301,7 +302,7 @@ func (a *App) muxCheckNativeStart(input browserStartInput, profile *BrowserProfi
 		return item, err
 	}
 	if nativeInUse(item, profile) {
-		return item, fmt.Errorf("%s 已经开着（也可能关掉窗口后还在后台运行），请直接使用，或者先退出它再从这里打开", item.Name)
+		return item, nativeInUseError(item, goruntime.GOOS)
 	}
 	if len(input.ExtraLaunchArgs) > 0 {
 		logger.New("Browser").Warn("原生模式忽略额外的启动参数", logger.F("profile_id", profile.ProfileId), logger.F("args", input.ExtraLaunchArgs))
