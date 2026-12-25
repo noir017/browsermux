@@ -323,6 +323,9 @@ func (m *SingBoxManager) waitBridgeSocksReadyContext(ctx context.Context, bridge
 	}()
 	select {
 	case err := <-ready:
+		if err == nil && exitedAfterReady(bridge.ExitDone) {
+			return fmt.Errorf("sing-box 进程提前退出，端口 %d 上应答的是别的程序", bridge.Port)
+		}
 		return err
 	case <-bridge.ExitDone:
 		if err := bridge.exitErr(); err != nil {

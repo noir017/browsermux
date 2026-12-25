@@ -206,6 +206,11 @@ func (m *XrayManager) launchBridgeAttemptContext(ctx context.Context, log *logge
 			return "", nil, err
 		}
 	}
+	releasePort, err := m.reservePort(key, port)
+	if err != nil {
+		return "", nil, &xrayLaunchError{err: err, retryable: preferredPort <= 0}
+	}
+	defer releasePort()
 	cfgPath, err := m.buildRuntimeConfigWithRoute(key, outbounds, routes, port, dnsServers)
 	if err != nil {
 		log.Error("xray 配置生成失败", logger.F("error", err))
@@ -461,6 +466,9 @@ func (m *XrayManager) waitBridgeSocksReadyContext(ctx context.Context, bridge *X
 	}()
 	select {
 	case err := <-ready:
+		if err == nil && exitedAfterReady(bridge.ExitDone) {
+			return fmt.Errorf("xray 进程提前退出，端口 %d 上应答的是别的程序", bridge.Port)
+		}
 		return err
 	case <-bridge.ExitDone:
 		if err := bridge.exitErr(); err != nil {

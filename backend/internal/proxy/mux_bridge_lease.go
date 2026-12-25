@@ -114,6 +114,13 @@ func (m *ClashManager) recoverMihomoNodeBridge(bridge *MihomoNodeBridge) error {
 	if err != nil {
 		return err
 	}
+	for _, port := range []int{bridge.Port, bridge.ControllerPort} {
+		releasePort, err := reserveLocalPort(port, localPortRestartWait)
+		if err != nil {
+			return err
+		}
+		defer releasePort()
+	}
 	restarted, err := m.startMihomoNodeBridge(context.Background(), bridge.NodeKey, binaryPath, bridge.ConfigPath, bridge.Port, bridge.ControllerPort)
 	if err != nil {
 		return err

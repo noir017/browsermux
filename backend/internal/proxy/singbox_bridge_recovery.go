@@ -46,6 +46,11 @@ func (m *SingBoxManager) restartBridgeOnSamePort(log *logger.Logger, key string,
 		logger.F("key", key[:8]),
 		logger.F("port", bridge.Port),
 	)
+	releasePort, err := reserveLocalPort(bridge.Port, localPortRestartWait)
+	if err != nil {
+		return err
+	}
+	defer releasePort()
 	restarted, err := m.launchBridgeOnPort(log, key, binaryPath, cloneStringInterfaceMap(bridge.Outbound), bridge.DNSServers, bridge.Port, 1)
 	if err != nil {
 		return err

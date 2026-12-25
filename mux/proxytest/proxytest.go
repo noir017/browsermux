@@ -53,7 +53,9 @@ type Upstream struct {
 	Port int
 	// Redirect 不为空时，不管请求访问哪里都转到这个地址，用来模拟“直连打不开、经代理能打开”。
 	Redirect string
-	conns    atomic.Int64
+	// Open 表示不要求账号密码，相当于用户自己开的 Clash。
+	Open  bool
+	conns atomic.Int64
 
 	listener net.Listener
 	mu       sync.Mutex
@@ -62,11 +64,33 @@ type Upstream struct {
 
 func NewUpstream(t testing.TB) *Upstream {
 	t.Helper()
+	return startUpstream(t, 0, false)
+}
+
+// OpenSocksOn 在指定端口上开一个不要密码的 SOCKS5 程序，模拟端口被别的软件占用。
+func OpenSocksOn(t testing.TB, port int) *Upstream {
+	t.Helper()
+	return startUpstream(t, port, true)
+}
+
+// FreePort 返回一个空闲端口。
+func FreePort(t testing.TB) int {
+	t.Helper()
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
-	upstream := &Upstream{Port: listener.Addr().(*net.TCPAddr).Port, listener: listener, open: map[net.Conn]struct{}{}}
+	defer listener.Close()
+	return listener.Addr().(*net.TCPAddr).Port
+}
+
+func startUpstream(t testing.TB, port int, open bool) *Upstream {
+	t.Helper()
+	listener, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", port))
+	if err != nil {
+		t.Fatal(err)
+	}
+	upstream := &Upstream{Port: listener.Addr().(*net.TCPAddr).Port, Open: open, listener: listener, open: map[net.Conn]struct{}{}}
 	go upstream.serve()
 	t.Cleanup(upstream.Close)
 	return upstream
@@ -75,6 +99,14 @@ func NewUpstream(t testing.TB) *Upstream {
 // URL 带账号密码，程序会为它启动 xray。
 func (u *Upstream) URL() string {
 	return fmt.Sprintf("socks5://%s:%s@127.0.0.1:%d", User, Password, u.Port)
+}
+
+// ChainVia 是经 u 再到 next 的链式代理，localPort 不为 0 时固定本地监听端口。
+func (u *Upstream) ChainVia(next *Upstream, localPort int) string {
+	hop := func(item *Upstream) string {
+		return fmt.Sprintf(`{"protocol":"socks5","server":"127.0.0.1","port":%d,"username":%q,"password":%q}`, item.Port, User, Password)
+	}
+	return "chain+socks5://" + url.QueryEscape(fmt.Sprintf(`{"first":%s,"second":%s,"localPort":%d}`, hop(u), hop(next), localPort))
 }
 
 // Conns 是成功建立的转发次数。
@@ -119,7 +151,11 @@ func (u *Upstream) handle(conn net.Conn) {
 	if _, err := io.ReadFull(conn, make([]byte, head[1])); err != nil {
 		return
 	}
-	_, _ = conn.Write([]byte{5, 2})
+	if u.Open {
+		_, _ = conn.Write([]byte{5, 0})
+	} else {
+		_, _ = conn.Write([]byte{5, 2})
+	}
 	field := func() string {
 		size := make([]byte, 1)
 		if _, err := io.ReadFull(conn, size); err != nil {
@@ -129,14 +165,16 @@ func (u *Upstream) handle(conn net.Conn) {
 		_, _ = io.ReadFull(conn, value)
 		return string(value)
 	}
-	if _, err := io.ReadFull(conn, make([]byte, 1)); err != nil {
-		return
+	if !u.Open {
+		if _, err := io.ReadFull(conn, make([]byte, 1)); err != nil {
+			return
+		}
+		if field() != User || field() != Password {
+			_, _ = conn.Write([]byte{1, 1})
+			return
+		}
+		_, _ = conn.Write([]byte{1, 0})
 	}
-	if field() != User || field() != Password {
-		_, _ = conn.Write([]byte{1, 1})
-		return
-	}
-	_, _ = conn.Write([]byte{1, 0})
 	request := make([]byte, 4)
 	if _, err := io.ReadFull(conn, request); err != nil {
 		return
