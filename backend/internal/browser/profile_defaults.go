@@ -67,6 +67,7 @@ func (m *Manager) ApplyDefaults(profile *Profile) (bool, string, error) {
 
 	proxyNotice := ""
 	proxyChanged := false
+	previousProxyConfig := profile.ProxyConfig
 	bindChanged, boundInPool, bindMode := m.ResolveProfileProxyBinding(profile)
 	if bindChanged {
 		proxyChanged = true
@@ -79,7 +80,7 @@ func (m *Manager) ApplyDefaults(profile *Profile) (bool, string, error) {
 		}
 	}
 	if bindMode != "" && bindMode != "proxy_id" {
-		proxyNotice = fmt.Sprintf("代理绑定已自动重新关联到节点「%s」（原节点 ID 已失效，按绑定快照找回，出口流量未变）", strings.TrimSpace(profile.ProxyBindName))
+		proxyNotice = proxyRebindNotice(profile, previousProxyConfig)
 		log.Info("实例代理自动重关联",
 			logger.F("profile_id", profile.ProfileId),
 			logger.F("proxy_id", profile.ProxyId),
