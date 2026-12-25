@@ -3,6 +3,7 @@ import { Button, toast } from '../../shared/components'
 import { useNotificationStore } from '../../store/notificationStore'
 import { BrowserProxySwitchAndRestart } from '../../wailsjs/go/main/App'
 import { EventsOn } from '../../wailsjs/runtime/runtime'
+import { confirmNativeStop } from '../native/confirmStop'
 
 const NOTICE_MS = 12_000
 
@@ -83,6 +84,7 @@ export function ProxyNotices() {
   const handleSwitch = async (item: SwitchSuggestion) => {
     setSwitching(item.profileId)
     try {
+      if (!(await confirmNativeStop(item.profileId))) return // 平时使用的浏览器会整个关掉，先问
       await BrowserProxySwitchAndRestart(item.profileId, item.proxyId)
     } catch (error) {
       toast.error(`「${item.profileName}」切换失败：${error instanceof Error ? error.message : String(error)}`)
