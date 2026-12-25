@@ -104,7 +104,9 @@ func (m *XrayManager) ensureBridgeContext(ctx context.Context, proxyConfig strin
 	if err := ctx.Err(); err != nil {
 		return "", "", err
 	}
-	if socksURL, reused := m.tryReuseBridge(key, pin); reused {
+	if socksURL, reused, err := m.reuseOrWaitBridge(ctx, key, pin); err != nil {
+		return "", "", err
+	} else if reused {
 		log.Info("复用 xray 桥接进程", logger.F("engine", "xray"), logger.F("key", key), logger.F("socks_url", socksURL))
 		return socksURL, key, nil
 	}
@@ -250,6 +252,7 @@ func (m *XrayManager) launchBridgeAttemptContext(ctx context.Context, log *logge
 		Outbounds:  cloneInterfaceSlice(outbounds),
 		Routes:     cloneInterfaceSlice(routes),
 		DNSServers: dnsServers,
+		Lease:      nextBridgeLease(),
 	}
 	bridge.startExitWatcher()
 	log.Info("xray 内核进程已启动", logger.F("engine", "xray"), logger.F("key", key), logger.F("pid", bridge.Pid), logger.F("port", bridge.Port), logger.F("attempt", attempt))

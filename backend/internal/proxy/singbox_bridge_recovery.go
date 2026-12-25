@@ -20,7 +20,7 @@ func cloneStringInterfaceMap(items map[string]interface{}) map[string]interface{
 	return cloned
 }
 
-func (m *SingBoxManager) restartBridgeOnSamePort(log *logger.Logger, key string, bridge *SingBoxBridge, refCount int) error {
+func (m *SingBoxManager) restartBridgeOnSamePort(log *logger.Logger, key string, bridge *SingBoxBridge, _ int) error {
 	if bridge == nil {
 		return fmt.Errorf("sing-box 桥接不存在")
 	}
@@ -51,7 +51,6 @@ func (m *SingBoxManager) restartBridgeOnSamePort(log *logger.Logger, key string,
 		return err
 	}
 	restarted.RestartCount = bridge.RestartCount + 1
-	restarted.RefCount = refCount
 	restarted.LastUsedAt = time.Now()
 	m.mu.Lock()
 	if current := m.Bridges[key]; current != bridge {
@@ -60,6 +59,8 @@ func (m *SingBoxManager) restartBridgeOnSamePort(log *logger.Logger, key string,
 		m.stopBridgeProcess(restarted)
 		return errSingBoxBridgeRestartNotNeeded
 	}
+	// 恢复期间引用数可能变过，以现在的为准。
+	restarted.RefCount, restarted.Lease = bridge.RefCount, bridge.Lease
 	m.Bridges[key] = restarted
 	m.mu.Unlock()
 	log.Info("sing-box 桥接已同端口恢复",

@@ -52,6 +52,7 @@ type MieruBridge struct {
 	Running    bool
 	Stopping   bool
 	RefCount   int
+	Lease      uint64
 	LastUsedAt time.Time
 	ExitDone   chan struct{}
 	exitOnce   sync.Once
@@ -296,14 +297,14 @@ func (m *MieruManager) AcquireBridge(proxyConfig string, proxies []config.Browse
 }
 
 // ReleaseBridge 释放桥接引用。
-func (m *MieruManager) ReleaseBridge(key string) {
+func (m *MieruManager) ReleaseBridge(key string, lease ...uint64) {
 	key = strings.TrimSpace(key)
 	if m == nil || key == "" {
 		return
 	}
 	m.mu.Lock()
 	bridge, ok := m.Bridges[key]
-	if !ok || bridge == nil {
+	if !ok || bridge == nil || bridgeLeaseReleased(bridge.Lease, lease) {
 		m.mu.Unlock()
 		return
 	}
@@ -559,6 +560,7 @@ func (m *MieruManager) launchBridgeOnPort(ctx context.Context, log *logger.Logge
 		Pid:        cmd.Process.Pid,
 		Running:    true,
 		LastUsedAt: time.Now(),
+		Lease:      nextBridgeLease(),
 		ExitDone:   make(chan struct{}),
 	}
 	go bridge.startExitWatcher()

@@ -22,9 +22,7 @@ func (m *XrayManager) restartPinnedBridge(log *logger.Logger, key string, bridge
 	if bridge == nil {
 		return fmt.Errorf("xray 桥接不存在")
 	}
-	unlockLaunch := m.lockLaunchForKey(key)
-	defer unlockLaunch()
-
+	// 不用拿启动锁：记录还在时，其他启动会在 reuseOrWaitBridge 里等。
 	m.mu.Lock()
 	current := m.Bridges[key]
 	if current != bridge || bridge.Stopping || bridge.RefCount <= 0 {
@@ -65,7 +63,8 @@ func (m *XrayManager) restartPinnedBridge(log *logger.Logger, key string, bridge
 		return err
 	}
 	if restarted == nil {
-		return fmt.Errorf("xray 桥接恢复异常: 未返回新进程")
+		// 恢复期间原来的实例都停了，又有新实例另起了进程。
+		return errXrayBridgeRestartNotNeeded
 	}
 	restarted.LastUsedAt = time.Now()
 	log.Info("xray 桥接已同端口恢复",

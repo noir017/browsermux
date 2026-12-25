@@ -209,7 +209,9 @@ func (a *App) acquireBrowserProxyBridge(profileID string, profileName string, pr
 			a.reportProxyBridgeFailure(profileID, profileName, proxyID, profileProxyBridgeEngineMieru, connectorType, bridgeErr)
 			return "", profileProxyBridgeRef{}, false, startErr
 		}
-		return socksURL, newProfileProxyBridgeRef(profileProxyBridgeEngineMieru, bridgeKey, proxyID, connectorType), bridgeKey != "", nil
+		ref := newProfileProxyBridgeRef(profileProxyBridgeEngineMieru, bridgeKey, proxyID, connectorType)
+		ref.Lease = a.mieruMgr.BridgeLease(bridgeKey, socksURL)
+		return socksURL, ref, bridgeKey != "", nil
 	case proxy.ProxyKernelMihomo:
 		if a.clashMgr == nil {
 			return "", profileProxyBridgeRef{}, false, fmt.Errorf("实例启动失败：mihomo 管理器未初始化，无法启动该协议代理。请先下载 Mihomo 内核。")
@@ -221,7 +223,9 @@ func (a *App) acquireBrowserProxyBridge(profileID string, profileName string, pr
 			a.reportProxyBridgeFailure(profileID, profileName, proxyID, profileProxyBridgeEngineMihomo, connectorType, bridgeErr)
 			return "", profileProxyBridgeRef{}, false, startErr
 		}
-		return proxyURL, newProfileProxyBridgeRef(profileProxyBridgeEngineMihomo, bridgeKey, proxyID, connectorType), bridgeKey != "", nil
+		ref := newProfileProxyBridgeRef(profileProxyBridgeEngineMihomo, bridgeKey, proxyID, connectorType)
+		ref.Lease = a.clashMgr.BridgeLease(bridgeKey, proxyURL)
+		return proxyURL, ref, bridgeKey != "", nil
 	case proxy.ProxyKernelSingBox:
 		if a.singboxMgr == nil {
 			return "", profileProxyBridgeRef{}, false, fmt.Errorf("实例启动失败：sing-box 管理器未初始化，无法启动该协议代理。请检查 sing-box 内核配置。")
@@ -233,7 +237,9 @@ func (a *App) acquireBrowserProxyBridge(profileID string, profileName string, pr
 			a.reportProxyBridgeFailure(profileID, profileName, proxyID, profileProxyBridgeEngineSingBox, connectorType, bridgeErr)
 			return "", profileProxyBridgeRef{}, false, startErr
 		}
-		return socksURL, newProfileProxyBridgeRef(profileProxyBridgeEngineSingBox, bridgeKey, proxyID, connectorType), bridgeKey != "", nil
+		ref := newProfileProxyBridgeRef(profileProxyBridgeEngineSingBox, bridgeKey, proxyID, connectorType)
+		ref.Lease = a.singboxMgr.BridgeLease(bridgeKey, socksURL)
+		return socksURL, ref, bridgeKey != "", nil
 	case proxy.ProxyKernelXray:
 		if a.xrayMgr == nil {
 			return "", profileProxyBridgeRef{}, false, fmt.Errorf("实例启动失败：xray 管理器未初始化，无法启动该协议代理。")
@@ -245,7 +251,9 @@ func (a *App) acquireBrowserProxyBridge(profileID string, profileName string, pr
 			a.reportProxyBridgeFailure(profileID, profileName, proxyID, profileProxyBridgeEngineXray, connectorType, bridgeErr)
 			return "", profileProxyBridgeRef{}, false, startErr
 		}
-		return socksURL, newProfileProxyBridgeRef(profileProxyBridgeEngineXray, bridgeKey, proxyID, connectorType), bridgeKey != "", nil
+		ref := newProfileProxyBridgeRef(profileProxyBridgeEngineXray, bridgeKey, proxyID, connectorType)
+		ref.Lease = a.xrayMgr.BridgeLease(bridgeKey, socksURL)
+		return socksURL, ref, bridgeKey != "", nil
 	case proxy.ProxyKernelNative:
 		return proxyConfig, profileProxyBridgeRef{}, false, nil
 	default:

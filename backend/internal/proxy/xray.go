@@ -169,7 +169,7 @@ func (m *XrayManager) AcquireBridge(proxyConfig string, proxies []config.Browser
 }
 
 // ReleaseBridge 释放一个已占用的桥接引用；空闲桥接会由后台回收协程延迟清理。
-func (m *XrayManager) ReleaseBridge(key string) {
+func (m *XrayManager) ReleaseBridge(key string, lease ...uint64) {
 	key = strings.TrimSpace(key)
 	if key == "" {
 		return
@@ -179,7 +179,7 @@ func (m *XrayManager) ReleaseBridge(key string) {
 	defer m.mu.Unlock()
 
 	bridge, ok := m.Bridges[key]
-	if !ok || bridge == nil {
+	if !ok || bridge == nil || bridgeLeaseReleased(bridge.Lease, lease) {
 		return
 	}
 	if bridge.RefCount > 0 {
