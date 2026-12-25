@@ -26,7 +26,8 @@ func (m *SingBoxManager) restartBridgeOnSamePort(log *logger.Logger, key string,
 	}
 	m.mu.Lock()
 	current := m.Bridges[key]
-	if current != bridge || bridge.Stopping || bridge.Restarting {
+	// 调用方 watchBridge 已经把 Restarting 置为 true，这里不能再拿它判断。
+	if current != bridge || bridge.Stopping {
 		m.mu.Unlock()
 		return errSingBoxBridgeRestartNotNeeded
 	}

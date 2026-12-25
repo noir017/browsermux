@@ -25,3 +25,4 @@
 - 修复：用接口或 MCP 创建实例时不写标签，实例编辑页会白屏。
 - 描述文件缺失的内核会明确报错，不再当成 fingerprint-chromium 启动。
 - CDP：新增按实例的入口 `/cdp/<实例名或ID>/`；开启 API 鉴权后，CDP 转发也校验 key。
+- 修复：sing-box（hysteria2、tuic、anytls 节点）崩溃后既不恢复也不提示。现在在原端口自动恢复，恢复不了会通知。
