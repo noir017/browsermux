@@ -3,6 +3,7 @@ package backend
 import (
 	"net"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -189,5 +190,44 @@ func TestRealPackageWithProxyCredentials(t *testing.T) {
 	upstream.Close()
 	if target.visit(imported) {
 		t.Fatal("代理不可用时直连到了网站")
+	}
+}
+
+// 浏览器恰好已经退出时“再开一个窗口”，新开的浏览器也要走代理；不知道代理时宁可打不开。
+func TestRealProxyNewWindowAfterExit(t *testing.T) {
+	env := newRealProxyEnv(t)
+	upstream := proxytest.OpenSocksOn(t, 0)
+	profile := env.profile("window", "socks5://"+upstream.Address())
+	env.start(profile)
+	snapshot := *profile
+	env.stop(profile)
+
+	open := func(args []string, wait time.Duration) (hits, conns int64) {
+		t.Helper()
+		var cmd *exec.Cmd
+		original := startBrowserWindowProcess
+		startBrowserWindowProcess = func(path string, args []string) (*exec.Cmd, error) {
+			started, err := original(path, args)
+			cmd = started
+			return started, err
+		}
+		defer func() { startBrowserWindowProcess = original }()
+		hits, conns = env.origin.Hits(), upstream.Conns()
+		snapshot.LastLaunchArgs = args
+		if err := env.openBrowserWindowForRunningProfile(&snapshot, env.config.Browser.DefaultLaunchArgs, []string{env.origin.URL}); err != nil {
+			t.Fatal(err)
+		}
+		for deadline := time.Now().Add(wait); time.Now().Before(deadline) && env.origin.Hits() == hits; time.Sleep(50 * time.Millisecond) {
+		}
+		if cmd != nil && cmd.Process != nil {
+			_ = cmd.Process.Kill()
+		}
+		return env.origin.Hits() - hits, upstream.Conns() - conns
+	}
+	if hits, conns := open(append([]string{}, snapshot.LastLaunchArgs...), 8*time.Second); hits == 0 || conns == 0 {
+		t.Errorf("新开的浏览器应当走原来的代理: 网站收到 %d 次，代理转发 %d 次", hits, conns)
+	}
+	if hits, _ := open(nil, 5*time.Second); hits != 0 {
+		t.Errorf("不知道代理时直连了 %d 次", hits)
 	}
 }

@@ -43,3 +43,31 @@ func limitProxyBypass(arg string) (limited string, changed bool) {
 	}
 	return proxyBypassListSwitch + "=" + strings.Join(kept, ";"), true
 }
+
+// unreachableProxyArg 指向一个没有服务的端口。不知道该用哪个代理时用它：
+// 浏览器还开着就由它自己接手，参数不起作用；已经退出的话，新开的浏览器打不开网页，但不会直连。
+const unreachableProxyArg = "--proxy-server=socks5://127.0.0.1:9"
+
+// runningProxyArgs 返回实例正在使用的代理参数，再开窗口时带上。
+func runningProxyArgs(profile *BrowserProfile) []string {
+	args, known := []string{}, false
+	for _, arg := range profile.LastLaunchArgs {
+		name, _, _ := strings.Cut(normalizeSwitchPrefix(arg), "=")
+		switch strings.ToLower(name) {
+		case "--proxy-server", "--no-proxy-server":
+			known = true
+		case proxyBypassListSwitch, "--webrtc-ip-handling-policy", "--force-webrtc-ip-handling-policy", "--disable-non-proxied-udp":
+		default:
+			continue
+		}
+		args = append(args, arg)
+	}
+	switch {
+	case known:
+		return args
+	case isDirectProxy(profile.ProxyConfig):
+		return append(args, "--no-proxy-server")
+	default:
+		return append(args, unreachableProxyArg)
+	}
+}
