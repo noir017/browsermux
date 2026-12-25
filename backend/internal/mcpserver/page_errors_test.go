@@ -128,6 +128,14 @@ func TestPageFailureClassification(t *testing.T) {
 			retryable: false,
 		},
 		{
+			name:      "script timeout",
+			raw:       "page.evaluate: Timeout 1000ms exceeded. The script may still be running in the page.",
+			wantCode:  "maybe_executed",
+			wantInMsg: "page.evaluate: Timeout 1000ms exceeded.",
+			wantHint:  "可能已经执行",
+			retryable: false,
+		},
+		{
 			name:      "command never sent",
 			raw:       "操作没有执行：页面会话已断开，且无法重建：launch api returned http 500",
 			wantCode:  "not_executed",

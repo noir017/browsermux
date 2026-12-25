@@ -53,7 +53,7 @@ type PageCommandRequest struct {
 	LaunchAuthValue  string
 	ArtifactDir      string
 
-	// Timeout 是单条指令的等待上限，同时透传给 Node 侧作为默认超时。
+	// Timeout 是单条指令的等待上限，随指令发给 Node 侧，每次调用各算各的。
 	Timeout time.Duration
 	// IdleTimeout 覆盖默认的空闲回收时间，<=0 时用 defaultPageSessionIdle。
 	IdleTimeout time.Duration
@@ -141,16 +141,16 @@ type pageSessionPayload struct {
 	LaunchAuthHeader string         `json:"launchAuthHeader,omitempty"`
 	LaunchAuthValue  string         `json:"launchAuthValue,omitempty"`
 	ArtifactDir      string         `json:"artifactDir,omitempty"`
-	DefaultTimeoutMs int64          `json:"defaultTimeoutMs,omitempty"`
 	ConnectTimeoutMs int64          `json:"connectTimeoutMs,omitempty"`
 }
 
-func marshalCommand(id int64, cmd PageCommand) ([]byte, error) {
+func marshalCommand(id int64, cmd PageCommand, timeout time.Duration) ([]byte, error) {
 	payload := struct {
-		ID     int64          `json:"id"`
-		Action string         `json:"action"`
-		Args   map[string]any `json:"args,omitempty"`
-	}{ID: id, Action: cmd.Action, Args: cmd.Args}
+		ID        int64          `json:"id"`
+		Action    string         `json:"action"`
+		Args      map[string]any `json:"args,omitempty"`
+		TimeoutMs int64          `json:"timeoutMs"`
+	}{ID: id, Action: cmd.Action, Args: cmd.Args, TimeoutMs: timeout.Milliseconds()}
 
 	data, err := json.Marshal(payload)
 	if err != nil {

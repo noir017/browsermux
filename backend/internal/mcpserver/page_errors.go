@@ -117,8 +117,9 @@ func classifyPageError(raw string) string {
 		strings.Contains(raw, "页面会话已关闭"),
 		strings.Contains(lower, "target page, context or browser has been closed"):
 		return "session_lost"
-	case strings.LastIndex(lower, "- performing ") > strings.LastIndex(lower, "- retrying "):
-		// 最后一次尝试已经把点击发给了页面，处理函数没跑完就超时了。
+	case strings.LastIndex(lower, "- performing ") > strings.LastIndex(lower, "- retrying "),
+		strings.Contains(lower, "script may still be running"):
+		// 点击或脚本已经发给了页面，没跑完就超时了。
 		return "maybe_executed"
 	case strings.Contains(lower, "intercepts pointer events"):
 		return "element_obstructed"

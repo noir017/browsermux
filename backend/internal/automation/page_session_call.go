@@ -46,7 +46,7 @@ func (s *pageSession) call(command PageCommand, timeout time.Duration) (PageStep
 	s.nextID++
 	id := s.nextID
 
-	line, err := marshalCommand(id, PageCommand{Action: action, Args: command.Args})
+	line, err := marshalCommand(id, PageCommand{Action: action, Args: command.Args}, timeout)
 	if err != nil {
 		return PageStepResult{}, fmt.Errorf("序列化页面指令失败: %w", err)
 	}

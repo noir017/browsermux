@@ -98,3 +98,25 @@ func TestRunPageCommandsReportsUnsentCommand(t *testing.T) {
 		t.Errorf("结果 = %+v，应该说明操作没有执行", result)
 	}
 }
+
+// 每次调用自己的超时要传到 Node 侧：以前只认会话建立时的值，之后怎么调都没用。
+func TestRunPageCommandsSendsTimeoutPerCall(t *testing.T) {
+	m := newReadyTestManager(t)
+	proc := newFakeProcess(func(id int64, _ string, _ map[string]any) string { return okResponse(id, `{}`) })
+	registerTestSession(m, "p1", proc)
+
+	for _, timeout := range []time.Duration{2 * time.Second, 0, 9 * time.Second} {
+		req := pageTestRequest(PageCommand{Action: "click", Args: map[string]any{"selector": "#a"}})
+		req.Timeout = timeout
+		if _, err := m.RunPageCommands(t.Context(), req); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	sent := proc.sentCommands()
+	for index, want := range []string{`"timeoutMs":2000`, `"timeoutMs":30000`, `"timeoutMs":9000`} {
+		if !strings.Contains(sent[index], want) {
+			t.Errorf("第 %d 次发出 %s，应该带 %s", index+1, sent[index], want)
+		}
+	}
+}

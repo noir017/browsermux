@@ -44,12 +44,12 @@ function clampLimit(value) {
   return Math.min(Math.round(limit), MAX_LIMIT);
 }
 
-function withTimeout(promise, ms) {
+function withTimeout(promise, ms, message = `timed out after ${ms}ms`) {
   let timer;
   return Promise.race([
     promise,
     new Promise((_, reject) => {
-      timer = setTimeout(() => reject(new Error(`timed out after ${ms}ms`)), ms);
+      timer = setTimeout(() => reject(new Error(message)), ms);
     }),
   ]).finally(() => clearTimeout(timer));
 }
@@ -465,4 +465,5 @@ module.exports = {
   createRefStore,
   compactText,
   installRegistry,
+  withTimeout,
 };

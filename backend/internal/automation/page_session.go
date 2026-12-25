@@ -201,9 +201,6 @@ func (m *Manager) spawnPageSession(state RuntimeState, req PageCommandRequest) (
 		LaunchAuthValue:  strings.TrimSpace(req.LaunchAuthValue),
 		ArtifactDir:      strings.TrimSpace(req.ArtifactDir),
 	}
-	if req.Timeout > 0 {
-		payload.DefaultTimeoutMs = req.Timeout.Milliseconds()
-	}
 	payload.ConnectTimeoutMs = pageSessionReadyTimeout.Milliseconds()
 
 	payloadPath, err := m.writePageSessionPayload(payload)
