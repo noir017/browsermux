@@ -20,6 +20,9 @@ type muxState struct {
 	// webListen 不为空表示网页管理页由启动参数开启，这时不能在设置页里关掉或改地址，
 	// 否则没有桌面窗口的版本会把用户锁在外面。
 	webListen string
+
+	// nativeScopes 是允许控制的原生实例的调试端口，按浏览器进程号存 *native.Scope。
+	nativeScopes sync.Map
 }
 
 func (s *muxState) publishEvent(name string, data []any) {
