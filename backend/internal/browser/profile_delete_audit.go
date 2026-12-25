@@ -23,6 +23,7 @@ type profileDeleteAuditEntry struct {
 	DataDirExistsAfter   bool   `json:"dataDirExistsAfter"`
 	Success              bool   `json:"success"`
 	Error                string `json:"error,omitempty"`
+	Reason               string `json:"reason,omitempty"`
 }
 
 func (m *Manager) writeProfileDeleteAudit(log *logger.Logger, entry profileDeleteAuditEntry) {

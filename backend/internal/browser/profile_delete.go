@@ -309,7 +309,7 @@ func (m *Manager) deleteProfileRelatedDataLocked(log *logger.Logger, profile *Pr
 		}
 	}
 	userDataDir := m.ResolveUserDataDir(profile)
-	if err := m.deleteProfileUserDataDir(userDataDir); err != nil {
+	if err := m.deleteOwnUserDataDir(log, profile, userDataDir); err != nil {
 		log.Error("删除实例数据目录失败", logger.F("profile_id", profile.ProfileId), logger.F("dir", userDataDir), logger.F("error", err))
 		if firstErr == nil {
 			firstErr = err

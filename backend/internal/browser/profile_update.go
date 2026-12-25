@@ -19,6 +19,9 @@ func (m *Manager) Update(profileId string, input ProfileInput) (*Profile, error)
 		log.Error("浏览器配置不存在", logger.F("profile_id", profileId))
 		return nil, fmt.Errorf("profile not found")
 	}
+	if err := m.checkUserDataDir(current, input.UserDataDir); err != nil {
+		return nil, err
+	}
 	draft := *current
 	profile := &draft
 	resolvedProxy, err := m.resolveProfileProxyInput(input)

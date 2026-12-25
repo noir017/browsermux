@@ -232,7 +232,7 @@ func matchesKeyword(item browser.Profile, keyword string) bool {
 // 需要调整时应通过 GUI 或直接改配置。
 type InstanceConfig struct {
 	ProfileName   string   `json:"profileName" jsonschema:"实例名称"`
-	UserDataDir   string   `json:"userDataDir,omitempty" jsonschema:"用户数据目录，相对路径基于数据根目录；留空自动生成"`
+	UserDataDir   string   `json:"userDataDir,omitempty" jsonschema:"用户数据目录，相对路径基于数据根目录，不能和其他实例重复或互相包含；留空自动生成"`
 	CoreID        string   `json:"coreId,omitempty" jsonschema:"浏览器内核 ID，留空使用默认内核"`
 	ProxyID       string   `json:"proxyId,omitempty" jsonschema:"绑定的代理节点 ID；更新使用动态代理或本地代理的实例时留空，保持原来的代理方式"`
 	GroupID       string   `json:"groupId,omitempty" jsonschema:"所属分组 ID"`
