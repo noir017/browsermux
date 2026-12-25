@@ -328,8 +328,12 @@ func TestAdaptArgsConvertsForEachKernel(t *testing.T) {
 	}
 	want := map[string][]string{
 		FingerprintChromium: input,
-		// 已有 Cloak 实例的命令行不能变。
-		"cloak": input,
+		// 不支持的参数原样保留，已有 Cloak 实例的命令行不变；时区例外，原来的写法 Cloak 不认，设了也不生效。
+		"cloak": {
+			"--user-data-dir=/data/a", "--proxy-server=http://127.0.0.1:1080", "--fingerprint=42",
+			"--disable-non-proxied-udp", "--fingerprint-touch-points=5", "--fingerprinting-canvas-image-data-noise",
+			"--fingerprint-timezone=Asia/Tokyo", "--lang=ja-JP", "https://example.com/?a=--fingerprint",
+		},
 		"clearcote": {
 			"--user-data-dir=/data/a", "--proxy-server=http://127.0.0.1:1080", "--fingerprint=42",
 			"--webrtc-ip-handling-policy=disable_non_proxied_udp", "--fingerprint-max-touch-points=5",
@@ -417,6 +421,35 @@ func TestPrepareLaunchKeepsWebRTCInProxy(t *testing.T) {
 	}
 }
 
+// 界面和“按代理匹配”只会写通用写法，Cloak 不认，必须转换。
+func TestCloakConvertsTimezoneAndGPU(t *testing.T) {
+	spec := mustGet(t, "cloak")
+	const vendor, renderer = "Google Inc. (NVIDIA)", "ANGLE (NVIDIA, NVIDIA GeForce RTX 3060 Direct3D11 vs_5_0 ps_5_0, D3D11)"
+	input := []string{"--timezone=Asia/Tokyo", "--fingerprint-webgl-vendor=" + vendor, "--fingerprint-webgl-renderer=" + renderer}
+	want := []string{"--fingerprint-timezone=Asia/Tokyo", "--fingerprint-gpu-vendor=" + vendor, "--fingerprint-gpu-renderer=" + renderer}
+	if got := spec.AdaptArgs(input); !reflect.DeepEqual(got, want) {
+		t.Errorf("实际 %q，应为 %q", got, want)
+	}
+	if got := spec.DefaultArgs(input); !reflect.DeepEqual(got, input) {
+		t.Errorf("这些参数能生效，新实例的默认值应当保留: %q", got)
+	}
+	// 以前按提示手填过 Cloak 写法的实例，两种写法都在，以手填的为准，检测页的期望值也要一致。
+	both := []string{"--timezone=Asia/Tokyo", "--fingerprint-timezone=Asia/Seoul", "--fingerprint-webgl-vendor=A", "--fingerprint-gpu-vendor=B"}
+	if got := spec.AdaptArgs(both); !reflect.DeepEqual(got, []string{"--fingerprint-timezone=Asia/Seoul", "--fingerprint-gpu-vendor=B"}) {
+		t.Errorf("手填的 Cloak 写法应当优先: %q", got)
+	}
+	for field, want := range map[string]string{"timezone": "Asia/Seoul", "webglVendor": "B"} {
+		if got, _ := spec.ExpectedValue(field, both); got != want {
+			t.Errorf("%s 的期望值 = %q，应为 %q", field, got, want)
+		}
+	}
+	for field, want := range map[string]string{"timezone": "Asia/Tokyo", "webglVendor": vendor, "webglRenderer": renderer} {
+		if got, _ := spec.ExpectedValue(field, input); got != want {
+			t.Errorf("%s 的期望值 = %q，应为 %q", field, got, want)
+		}
+	}
+}
+
 func TestAdaptArgsKeepsExplicitNativeArg(t *testing.T) {
 	spec := mustGet(t, "clearcote")
 	got := spec.AdaptArgs([]string{"--fingerprint-touch-points=5", "--fingerprint-max-touch-points=10"})
@@ -448,7 +481,7 @@ func TestDefaultArgsDropUnsupported(t *testing.T) {
 	defaults := []string{"--fingerprint-brand=Chrome", "--disable-non-proxied-udp", "--fingerprinting-client-rects-noise", "--timezone=Asia/Shanghai"}
 	for id, want := range map[string][]string{
 		FingerprintChromium: defaults,
-		"cloak":             {"--fingerprint-brand=Chrome"},
+		"cloak":             {"--fingerprint-brand=Chrome", "--timezone=Asia/Shanghai"},
 		"clearcote":         {"--fingerprint-brand=Chrome", "--disable-non-proxied-udp", "--timezone=Asia/Shanghai"},
 		"chromium":          {"--disable-non-proxied-udp"},
 	} {
@@ -489,8 +522,8 @@ func TestPlanFingerprintSeed(t *testing.T) {
 }
 
 func TestPlanFingerprintExplainsEachArg(t *testing.T) {
-	cloak := mustGet(t, "cloak").PlanFingerprint([]string{"--timezone=Asia/Shanghai", "--fingerprint-gpu-vendor=NVIDIA", "--fingerprint-new-thing=1"}, "146.0.1", 1, true)
-	if row := rowFor(t, cloak, "--timezone=Asia/Shanghai"); row.Status != "not_effective" || !strings.Contains(row.Note, "--fingerprint-timezone") || row.RuntimeArg == "" {
+	cloak := mustGet(t, "cloak").PlanFingerprint([]string{"--disable-spoofing=font", "--fingerprint-gpu-vendor=NVIDIA", "--fingerprint-new-thing=1"}, "146.0.1", 1, true)
+	if row := rowFor(t, cloak, "--disable-spoofing=font"); row.Status != "not_effective" || !strings.Contains(row.Note, "--fingerprint-noise") || row.RuntimeArg == "" {
 		t.Errorf("无效参数应说明替代写法并保持原样下发: %+v", row)
 	}
 	if row := rowFor(t, cloak, "--fingerprint-gpu-vendor=NVIDIA"); row.Status != "kept" {

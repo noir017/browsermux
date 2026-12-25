@@ -242,7 +242,7 @@ func TestFingerprintDefaultsPerKernel(t *testing.T) {
 	manager.Config.Browser.Cores = []Core{
 		{CoreId: "cloak", CoreBackend: "cloak"}, {CoreId: "fp", IsDefault: true}, {CoreId: "gone", CoreBackend: "removed-kernel"},
 	}
-	if got := manager.defaultFingerprintArgsForCore("cloak"); !reflect.DeepEqual(got, []string{"--fingerprint-brand=Chrome"}) {
+	if got := manager.defaultFingerprintArgsForCore("cloak"); !reflect.DeepEqual(got, []string{"--fingerprint-brand=Chrome", "--timezone=Asia/Shanghai"}) {
 		t.Errorf("Cloak 默认参数 = %q", got)
 	}
 	for _, id := range []string{"fp", "", "default"} {

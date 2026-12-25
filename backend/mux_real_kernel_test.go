@@ -85,7 +85,7 @@ func testRealKernel(t *testing.T, id, coreDir string) {
 		profile := &BrowserProfile{
 			ProfileId: name, ProfileName: name, CoreId: "k", UserDataDir: name, ProxyMode: browser.ProxyModeLocal, ProxyConfig: "direct://",
 			LaunchArgs:      append([]string{}, app.config.Browser.DefaultLaunchArgs...),
-			FingerprintArgs: []string{"--fingerprint-hardware-concurrency=12", "--fingerprint-platform=windows", "--lang=ja-JP", "--disable-non-proxied-udp"},
+			FingerprintArgs: []string{"--fingerprint-hardware-concurrency=12", "--fingerprint-platform=windows", "--timezone=America/Sao_Paulo", "--lang=ja-JP", "--disable-non-proxied-udp"},
 		}
 		app.browserMgr.Profiles[name] = profile
 		t.Cleanup(func() {
@@ -112,6 +112,9 @@ func testRealKernel(t *testing.T, id, coreDir string) {
 	}
 	if can["seed"] && (checked.Runtime.HardwareConcurrency != 12 || checked.Runtime.Platform != "Win32") {
 		t.Errorf("指纹参数没有生效: CPU=%d 平台=%s", checked.Runtime.HardwareConcurrency, checked.Runtime.Platform)
+	}
+	if can["seed"] && (checked.Runtime.Timezone != "America/Sao_Paulo" || checked.Expected.Timezone != "America/Sao_Paulo") {
+		t.Errorf("时区没有生效: 网页读到 %q，期望值 %q", checked.Runtime.Timezone, checked.Expected.Timezone)
 	}
 	if err := app.BrowserSetCookies(profile.ProfileId, []CookieInfo{{Name: "a", Value: "1", Domain: "example.com", Path: "/", Expires: 4102444800}}); err != nil {
 		t.Errorf("写入 Cookie: %v", err)
