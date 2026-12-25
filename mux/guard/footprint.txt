@@ -10,6 +10,7 @@
 6 backend/app_instance_process_control.go
 9 backend/app_instance_runtime_recovery.go
 13 backend/app_instance_start.go
+2 backend/app_instance_start_error.go
 8 backend/app_instance_start_execute.go
 10 backend/app_instance_start_prepare.go
 4 backend/app_instance_start_silent.go
@@ -24,6 +25,7 @@
 8 backend/app_utils.go
 21 backend/automation_script_run_playwright.go
 30 backend/browser_process_discovery_other.go
+2 backend/browser_process_monitor.go
 3 backend/cmd/profile-recover/core_selection.go
 2 backend/instance_window_marker.go
 2 backend/instance_window_marker_windows.go

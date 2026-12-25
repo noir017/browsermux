@@ -181,3 +181,24 @@ func newRealNativeApp(t *testing.T, binary string) *App {
 	app.launchServer = launchcode.NewLaunchServer(nil, app, app.browserMgr, 0)
 	return app
 }
+
+// 没有图形界面时要说明白，不能说成“可能已经在后台运行”。
+func TestRealNativeBrowserWithoutDisplay(t *testing.T) {
+	binary := os.Getenv("BROWSERMUX_REAL_NATIVE")
+	if binary == "" {
+		t.Skip("没有设置 BROWSERMUX_REAL_NATIVE")
+	}
+	app := newRealNativeApp(t, binary)
+	for _, key := range []string{"DISPLAY", "WAYLAND_DISPLAY"} {
+		t.Setenv(key, "")
+	}
+	for user, control := range map[string]bool{"Default": false, "Profile 1": true} {
+		profile, err := app.NativeProfileCreate("chrome", user, control)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := app.BrowserInstanceStart(profile.ProfileId); err == nil || !strings.Contains(err.Error(), "没有图形界面") {
+			t.Errorf("允许控制 = %v: %v", control, err)
+		}
+	}
+}

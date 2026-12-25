@@ -34,12 +34,17 @@ func (a *App) muxStartControlledNative(input browserStartInput, profile *Browser
 			scope.Close()
 		}
 	}()
-	return a.startBrowserProfileWithPlan(input, &browserStartPlan{
+	started, err := a.startBrowserProfileWithPlan(input, &browserStartPlan{
 		profile: profile, chromeBinaryPath: path, processEnv: env, userDataDir: placeholder, args: args,
 		assignedDebugPort: port, startReadyTimeout: readyTimeout, startStableWindow: stableWindow,
 		maxStartAttempts: attempts, totalReadyTimeout: time.Duration(attempts) * readyTimeout,
 		effectiveProxy: launch.ProxyServer, acquiredProxyBridge: bridge,
 	})
+	if err != nil && isNoDisplayOutput(err.Error()) {
+		err = fmt.Errorf("实例启动失败：%w", noDisplayError(item))
+		profile.LastError = err.Error()
+	}
+	return started, err
 }
 
 func nextTwoPorts() (first, second int, err error) {

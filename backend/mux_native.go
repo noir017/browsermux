@@ -269,7 +269,7 @@ func (a *App) muxStartNative(input browserStartInput, profile *BrowserProfile, s
 	monitor.Start()
 	select {
 	case <-monitor.Done():
-		return fail(fmt.Errorf("%s 打开后马上退出了，可能已经在后台运行", item.Name))
+		return fail(nativeExitError(item, monitor.Result()))
 	case <-time.After(muxNativeSettle):
 	}
 	a.markProfileLastLaunchArgsLocked(profile, args)
