@@ -6,6 +6,8 @@ import (
 	"strconv"
 	"strings"
 	"unicode"
+
+	"ant-chrome/backend/internal/logger"
 )
 
 const fingerprintChrome144Major = 144
@@ -121,6 +123,8 @@ func (a *App) BrowserProfileFingerprintMatrix(profileId string, coreId string, f
 func (a *App) buildBrowserFingerprintCapabilityReport(profileId string, coreId string, fingerprintArgs []string) BrowserFingerprintCapabilityReport {
 	profileId = strings.TrimSpace(profileId)
 	coreId = strings.TrimSpace(coreId)
+	fingerprintArgs, managedArgs := sanitizeManagedLaunchArgs(fingerprintArgs)
+	logManagedLaunchArgOverrides(logger.New("Browser"), profileId, "profile.fingerprintArgs", managedArgs)
 	if coreId == "" && profileId != "" && a != nil && a.browserMgr != nil {
 		if profile, ok := a.browserMgr.Profiles[profileId]; ok && profile != nil {
 			coreId = strings.TrimSpace(profile.CoreId)

@@ -48,6 +48,8 @@
     "--no-startup-window": "browser",
     "--pack-extension": "browser",
     "--pack-extension-key": "browser",
+    "--proxy-auto-detect": "browser",
+    "--proxy-pac-url": "browser",
     "--proxy-server": "browser",
     "--remote-debugging-address": "browser",
     "--remote-debugging-pipe": "browser",

@@ -35,13 +35,23 @@ type Origin struct {
 	hits atomic.Int64
 }
 
-func NewOrigin(t testing.TB) *Origin {
+func NewOrigin(t testing.TB) *Origin { return NewOriginOn(t, "127.0.0.1") }
+
+// NewOriginOn 监听在指定的本机地址上。Chromium 访问 127.0.0.1 不走代理，测浏览器时要用局域网地址。
+func NewOriginOn(t testing.TB, host string) *Origin {
 	t.Helper()
+	listener, err := net.Listen("tcp", net.JoinHostPort(host, "0"))
+	if err != nil {
+		t.Fatal(err)
+	}
 	origin := &Origin{}
-	origin.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	origin.Server = httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		origin.hits.Add(1)
 		_, _ = io.WriteString(w, "ok")
 	}))
+	_ = origin.Listener.Close()
+	origin.Listener = listener
+	origin.Start()
 	t.Cleanup(origin.Close)
 	return origin
 }
@@ -108,6 +118,9 @@ func (u *Upstream) ChainVia(next *Upstream, localPort int) string {
 	}
 	return "chain+socks5://" + url.QueryEscape(fmt.Sprintf(`{"first":%s,"second":%s,"localPort":%d}`, hop(u), hop(next), localPort))
 }
+
+// Address 是代理的监听地址。
+func (u *Upstream) Address() string { return fmt.Sprintf("127.0.0.1:%d", u.Port) }
 
 // Conns 是成功建立的转发次数。
 func (u *Upstream) Conns() int64 { return u.conns.Load() }
