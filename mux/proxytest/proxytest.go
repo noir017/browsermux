@@ -50,8 +50,10 @@ func (o *Origin) Hits() int64 { return o.hits.Load() }
 
 // Upstream 是一个要求账号密码的 SOCKS5 代理，充当远端节点。
 type Upstream struct {
-	Port  int
-	conns atomic.Int64
+	Port int
+	// Redirect 不为空时，不管请求访问哪里都转到这个地址，用来模拟“直连打不开、经代理能打开”。
+	Redirect string
+	conns    atomic.Int64
 
 	listener net.Listener
 	mu       sync.Mutex
@@ -154,7 +156,11 @@ func (u *Upstream) handle(conn net.Conn) {
 	if _, err := io.ReadFull(conn, portBytes); err != nil {
 		return
 	}
-	target, err := net.DialTimeout("tcp", net.JoinHostPort(host, strconv.Itoa(int(binary.BigEndian.Uint16(portBytes)))), 5*time.Second)
+	address := net.JoinHostPort(host, strconv.Itoa(int(binary.BigEndian.Uint16(portBytes))))
+	if u.Redirect != "" {
+		address = u.Redirect
+	}
+	target, err := net.DialTimeout("tcp", address, 5*time.Second)
 	if err != nil {
 		_, _ = conn.Write([]byte{5, 5, 0, 1, 0, 0, 0, 0, 0, 0})
 		return

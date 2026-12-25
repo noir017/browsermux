@@ -1,0 +1,64 @@
+package backend
+
+import (
+	"context"
+	"fmt"
+	"strings"
+	"time"
+
+	"ant-chrome/backend/internal/logger"
+)
+
+// failoverTriggerUser 表示用户点了“切换并重启”：不受冷却和次数限制，原生模式也可以。
+const failoverTriggerUser = "user"
+
+// suggestProxySwitch 测速失败只提醒，由用户决定要不要重启正在用的浏览器；只有连接器自己崩溃才自动切换。
+// 调用方可能正占着实例锁（启动过程中），所以放到后台做。
+func (a *App) suggestProxySwitch(proxyID string, trigger string, cause error) {
+	if err := a.startBackgroundTask(func(context.Context) { a.emitProxySwitchSuggestions(proxyID, trigger, cause) }); err != nil {
+		logger.New("VirtualGroup").Warn("提醒切换节点失败", logger.F("proxy_id", proxyID), logger.F("error", err.Error()))
+	}
+}
+
+func (a *App) emitProxySwitchSuggestions(proxyID string, trigger string, cause error) {
+	proxies := a.getLatestProxies()
+	for _, profileID := range a.profileIDsUsingProxy(proxyID) {
+		group, ok := a.virtualGroupBoundToProfile(profileID)
+		if !ok || !a.isProfileRunning(profileID) {
+			continue
+		}
+		payload := map[string]interface{}{
+			"profileId": profileID, "profileName": a.profileDisplayName(profileID), "groupName": group.GroupName,
+			"proxyId": proxyID, "proxyName": a.proxyDisplayName(proxyID), "nextProxyId": "", "nextProxyName": "",
+			"error": errorMessage(cause), "trigger": trigger, "at": time.Now().Format(time.RFC3339),
+		}
+		if next := firstVirtualGroupCandidateExcept(a.pickVirtualGroupStartProxies(group, proxies, profileID).ordered, proxyID); next != nil {
+			payload["nextProxyId"], payload["nextProxyName"] = strings.TrimSpace(next.ProxyId), a.proxyDisplayName(next.ProxyId)
+		}
+		a.emitRuntimeEvent("proxy:virtual-group:switch-suggested", payload)
+	}
+}
+
+// BrowserProxySwitchAndRestart 把实例切到虚拟分组里的其他节点并重启。failedProxyId 是要避开的节点。
+func (a *App) BrowserProxySwitchAndRestart(profileId string, failedProxyId string) error {
+	if a == nil || a.browserMgr == nil {
+		return fmt.Errorf("程序还没有启动完成")
+	}
+	return a.handleVirtualGroupProxyFailure(strings.TrimSpace(profileId), strings.TrimSpace(failedProxyId), failoverTriggerUser, nil, "")
+}
+
+func (a *App) profileDisplayName(profileID string) string {
+	a.browserMgr.Mutex.Lock()
+	defer a.browserMgr.Mutex.Unlock()
+	if profile := a.browserMgr.Profiles[profileID]; profile != nil && strings.TrimSpace(profile.ProfileName) != "" {
+		return strings.TrimSpace(profile.ProfileName)
+	}
+	return profileID
+}
+
+func (a *App) proxyDisplayName(proxyID string) string {
+	if item, ok := a.browserMgr.GetProxyByID(proxyID); ok && strings.TrimSpace(item.ProxyName) != "" {
+		return strings.TrimSpace(item.ProxyName)
+	}
+	return proxyID
+}

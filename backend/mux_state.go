@@ -20,6 +20,8 @@ type muxState struct {
 	// webListen 不为空表示网页管理页由启动参数开启，这时不能在设置页里关掉或改地址，
 	// 否则没有桌面窗口的版本会把用户锁在外面。
 	webListen string
+
+	network probeNetwork
 }
 
 func (s *muxState) publishEvent(name string, data []any) {

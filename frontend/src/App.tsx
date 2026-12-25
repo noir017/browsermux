@@ -6,7 +6,7 @@ import { MODAL_EXIT_DURATION_MS, ToastContainer, Modal, Button, Loading, toast }
 import { AlertCircle } from "lucide-react";
 import { AppRoutes } from "./routes/AppRoutes";
 import { lazyNamed } from "./routes/lazyNamed";
-import { useProxyNotices } from "./mux/proxy/useProxyNotices";
+import { ProxyNotices } from "./mux/proxy/ProxyNotices";
 import { useNotificationStore } from "./store/notificationStore";
 import { useBackupStore } from "./store/backupStore";
 import { installWailsOperationLogger } from "./utils/wailsOperationLogger";
@@ -352,7 +352,6 @@ function App() {
     installWailsOperationLogger();
   }, []);
   useWailsNotifications();
-  useProxyNotices();
   useGlobalErrorNotifications();
   const [quickLaunchOpen, setQuickLaunchOpen] = useState(false);
   const routeFallback = (
@@ -386,6 +385,7 @@ function App() {
         </Layout>
         <ToastContainer />
         <CloseConfirmModal />
+        <ProxyNotices />
         <Suspense fallback={null}>
           {quickLaunchOpen ? (
             <QuickLaunchModal

@@ -504,9 +504,9 @@ func (a *App) recordVirtualGroupMemberProbe(proxyID string, outcome browser.Memb
 			})
 		}
 	}
-	// 定时探测把成员降级后，正在使用该代理的运行中实例应自动切到组内其他可用成员。
+	// 定时探测把成员降级后，提醒正在使用该代理的运行中实例，由用户决定是否切换。
 	if degradedNow {
-		a.scheduleDegradedProxyFailover(proxyID, "probe_degraded", degradeCause, outcome.ConnectorType)
+		a.suggestProxySwitch(proxyID, "probe_degraded", degradeCause)
 	}
 }
 
@@ -546,7 +546,7 @@ func (a *App) applyManualProxyProbe(result ProxyTestResult) {
 		return
 	}
 	proxyID := strings.TrimSpace(result.ProxyId)
-	if proxyID == "" {
+	if proxyID == "" || result.offline {
 		return
 	}
 	_, byProxy := a.virtualGroupSnapshotData()
@@ -572,9 +572,9 @@ func (a *App) applyManualProxyProbe(result ProxyTestResult) {
 		}
 		a.markVirtualGroupMemberDegraded(group, proxyID, cause, result.connectorType)
 	}
-	// 手动测速失败是强信号：降级后同样让正在使用该代理的运行中实例自动切换。
+	// 手动测速失败只标记和提醒，不重启正在用的浏览器。
 	if !result.Ok && cause != nil {
-		a.scheduleDegradedProxyFailover(proxyID, "manual_degraded", cause, result.connectorType)
+		a.suggestProxySwitch(proxyID, "manual_degraded", cause)
 	}
 }
 

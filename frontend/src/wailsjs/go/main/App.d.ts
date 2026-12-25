@@ -318,6 +318,8 @@ export function BrowserProxyResolveLocation(arg1:string):Promise<backend.ProxyLo
 
 export function BrowserProxySetSourceIgnoredNames(arg1:string,arg2:Array<string>):Promise<void>;
 
+export function BrowserProxySwitchAndRestart(arg1:string,arg2:string):Promise<void>;
+
 export function BrowserProxyTestSpeed(arg1:string):Promise<backend.ProxyTestResult>;
 
 export function BrowserProxyUpdateSourceConfig(arg1:string,arg2:boolean,arg3:number,arg4:string):Promise<void>;
