@@ -570,6 +570,20 @@ func TestPlanFingerprintExplainsEachArg(t *testing.T) {
 	}
 }
 
+// 说明要和真实内核一致：Clearcote 认识画布噪声参数，只是为了不改变已有实例的指纹才不传；Cloak 新版才有触控点参数。
+func TestKernelNotesMatchRealKernels(t *testing.T) {
+	const noise = "--fingerprinting-canvas-image-data-noise"
+	plan := mustGet(t, "clearcote").PlanFingerprint([]string{noise}, "151.0.1", 1, true)
+	if row := rowFor(t, plan, noise); row.Status != "removed" || strings.Contains(row.Note, "没有这个参数") || !strings.Contains(row.Note, "叠加") || slices.Contains(plan.Args, noise) {
+		t.Errorf("Clearcote 画布噪声: %+v", row)
+	}
+	const touch = "--fingerprint-max-touch-points=5"
+	plan = mustGet(t, "cloak").PlanFingerprint([]string{touch}, "146.0.1", 1, true)
+	if row := rowFor(t, plan, touch); row.Status != "kept" || !strings.Contains(row.Note, "146") || !slices.Contains(plan.Args, touch) {
+		t.Errorf("Cloak 触控点: %+v", row)
+	}
+}
+
 func TestExpectedValue(t *testing.T) {
 	cloak := mustGet(t, "cloak")
 	args := []string{"--fingerprint-timezone=Asia/Tokyo", "--lang=ja-JP", "--fingerprint-locale=en-US"}

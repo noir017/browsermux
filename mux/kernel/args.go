@@ -206,7 +206,7 @@ func (s *Spec) planRow(key, arg string) PlanRow {
 		if rule.Action == ArgIgnored {
 			row.Status, row.Action = "not_effective", "原样传递"
 		}
-		row.Note = fmt.Sprintf("%s 没有这个参数，不会生效", s.Name)
+		row.Note = fmt.Sprintf("%s 不使用这个参数，不会生效", s.Name)
 		if rule.Hint != "" {
 			row.Note += "。" + rule.Hint
 		}
