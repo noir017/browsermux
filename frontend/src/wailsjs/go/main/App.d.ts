@@ -426,6 +426,8 @@ export function MoveInstancesToGroup(arg1:Array<string>,arg2:string):Promise<voi
 
 export function NativeBrowsers():Promise<backend.NativeBrowserList>;
 
+export function NativeClosedOnQuit():Promise<Array<string>>;
+
 export function NativeProfileCreate(arg1:string,arg2:string,arg3:boolean):Promise<browser.Profile>;
 
 export function NativeProfileSetControl(arg1:string,arg2:boolean):Promise<void>;

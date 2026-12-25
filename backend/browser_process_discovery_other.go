@@ -4,10 +4,8 @@
 package backend
 
 import (
-	"context"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -21,17 +19,11 @@ func findBrowserUserDataProcessesOS(userDataDir string) ([]browserUserDataProces
 		return nil, nil
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
-	defer cancel()
-	command := exec.CommandContext(ctx, "ps", "-axo", "pid=,command=")
-	output, err := command.Output()
-	if ctx.Err() == context.DeadlineExceeded {
-		return nil, fmt.Errorf("查询浏览器进程超时")
-	}
+	output, err := muxProcessList()
 	if err != nil {
-		return nil, fmt.Errorf("查询浏览器进程失败: %w", err)
+		return nil, err
 	}
-	return parseBrowserProcessListOutput(string(output), targetDir), nil
+	return parseBrowserProcessListOutput(output, targetDir), nil
 }
 
 func terminateBrowserUserDataProcessOS(pid int, timeout time.Duration) error {
@@ -77,9 +69,7 @@ func parseBrowserProcessListOutput(output string, targetDir string) []browserUse
 		if !ok || commandLine == "" {
 			continue
 		}
-		args := splitProcessCommandLine(commandLine)
-		userDataDir := processCommandLineFlagValue(args, "--user-data-dir")
-		if normalizeProcessUserDataDir(userDataDir) != targetDir {
+		if !muxUsesUserDataDir(commandLine, targetDir) {
 			continue
 		}
 		result = append(result, browserUserDataProcess{
@@ -112,18 +102,6 @@ func parseProcessListLine(line string) (int, string, bool) {
 		return 0, "", false
 	}
 	return pid, commandLine, true
-}
-
-func processCommandLineFlagValue(args []string, name string) string {
-	for index, arg := range args {
-		if strings.HasPrefix(arg, name+"=") {
-			return strings.TrimSpace(strings.TrimPrefix(arg, name+"="))
-		}
-		if arg == name && index+1 < len(args) {
-			return strings.TrimSpace(args[index+1])
-		}
-	}
-	return ""
 }
 
 func normalizeProcessUserDataDir(value string) string {

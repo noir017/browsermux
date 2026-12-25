@@ -32,6 +32,11 @@ var muxMigrations = []migration{
 			)`,
 		},
 	},
+	{
+		version: 10003,
+		desc:    "原生模式实例上一次的运行标记",
+		stmts:   []string{`ALTER TABLE mux_native_profiles ADD COLUMN last_run TEXT NOT NULL DEFAULT ''`},
+	},
 }
 
 func init() {

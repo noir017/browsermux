@@ -8,6 +8,7 @@ import (
 )
 
 func (s *LaunchServer) appendLaunchLog(method, path, clientIP, code string, selector LaunchSelector, params LaunchRequestParams, ok bool, status int, errMsg, profileID, profileName string, startAt time.Time) {
+	params, errMsg = redactLaunchLog(params, errMsg)
 	entry := LaunchCallRecord{
 		Timestamp:   time.Now().Format(time.RFC3339),
 		Method:      method,

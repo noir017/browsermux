@@ -261,12 +261,12 @@ func (a *App) fingerprintCheckExpectedArgsForRunningProfile(profile *BrowserProf
 func (a *App) prepareBrowserLaunchContext(input browserStartInput, profile *BrowserProfile, bookmarks []BrowserBookmark) ([]string, []string, []string, string, string, error) {
 	log := logger.New("Browser")
 
+	proxyChanged, proxyNotice, proxyErr := a.browserMgr.ApplyDefaults(profile)
 	sanitizedProfileLaunchArgs, managedProfileArgs := sanitizeManagedLaunchArgs(profile.LaunchArgs)
 	sanitizedExtraLaunchArgs, managedExtraArgs := sanitizeManagedLaunchArgs(input.ExtraLaunchArgs)
 	logManagedLaunchArgOverrides(log, input.ProfileID, "profile.launchArgs", managedProfileArgs)
 	logManagedLaunchArgOverrides(log, input.ProfileID, "start.extraLaunchArgs", managedExtraArgs)
 
-	proxyChanged, proxyNotice, proxyErr := a.browserMgr.ApplyDefaults(profile)
 	if proxyChanged {
 		_ = a.browserMgr.SaveProfiles()
 	}
@@ -336,7 +336,8 @@ func (a *App) prepareBrowserLaunchContext(input browserStartInput, profile *Brow
 		log.Error("浏览器语言偏好写入失败", logger.F("profile_id", input.ProfileID), logger.F("error", err.Error()))
 	}
 
-	if detection, ok := detectBrowserRuntimeByActivePort(userDataDir); ok && detection.DebugReady {
+	detection, detected := detectBrowserRuntimeByUserDataDir(userDataDir)
+	if detected && detection.DebugReady {
 		if input.RejectExistingRuntime {
 			return nil, nil, nil, "", "", fmt.Errorf("%w: 实例「%s」已有浏览器运行，请先停止实例后再迁移登录态", errBrowserStartRejectedExistingRuntime, profile.ProfileName)
 		}
@@ -369,7 +370,9 @@ func (a *App) prepareBrowserLaunchContext(input browserStartInput, profile *Brow
 	// 同一用户数据目录存在无法通过调试端口接管的残留浏览器进程时
 	// （例如旧版本插件安装助手抢占成为实例进程，或状态丢失后的残留），
 	// 后续启动会被 Chrome 单实例机制交接而误报“就绪前退出”，启动前清理。
-	if terminated, terminateErr := terminateBrowserUserDataOrphans(userDataDir, 5*time.Second); terminateErr != nil {
+	if !detected {
+		// 没有进程在用这个目录，不必再查一次。
+	} else if terminated, terminateErr := terminateBrowserUserDataOrphans(userDataDir, 5*time.Second); terminateErr != nil {
 		log.Warn("清理无调试端口的残留浏览器进程失败",
 			logger.F("profile_id", input.ProfileID),
 			logger.F("user_data_dir", userDataDir),

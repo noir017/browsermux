@@ -1,6 +1,7 @@
 package mcpserver
 
 import (
+	"context"
 	"strings"
 
 	"ant-chrome/backend/internal/launchcode"
@@ -13,7 +14,7 @@ import (
 // 首次发生，后续调用只是往管道里写一行指令。因此工具粒度可以按「模型好理解」
 // 来切，不必为了省启动开销把动作揉在一起。
 //
-// 所有工具的 selector 都可省略：省略时作用于当前挂在统一 CDP 入口上的实例，
+// 所有工具的 selector 都可省略：省略时接着用这个会话正在用的实例（见 sessionTargets），
 // 这也是连续操作同一个页面时的常态。
 
 // PageState 是每次页面操作后回传的页面状态。
@@ -24,10 +25,20 @@ type PageState struct {
 	Title string `json:"title,omitempty"`
 }
 
+// sessionNote 说明页面会话是不是这次新建的。
+type sessionNote struct {
+	NewSession bool `json:"newSession,omitempty" jsonschema:"页面会话是刚建立的：之前的元素编号、标签页编号、网络和控制台记录都已失效"`
+}
+
+func noteOf(result *launchcode.PageResult) sessionNote {
+	return sessionNote{NewSession: !result.Reused}
+}
+
 type pageOutput struct {
 	ProfileID string    `json:"profileId"`
 	OK        bool      `json:"ok"`
 	Page      PageState `json:"page"`
+	sessionNote
 	// 以下仅改页面的动作返回：动作后已等页面稳定。
 	Navigated bool     `json:"navigated,omitempty" jsonschema:"动作引发了跳转，page.url 是新地址"`
 	Changed   *bool    `json:"changed,omitempty" jsonschema:"动作后 DOM 是否有变动"`
@@ -37,22 +48,30 @@ type pageOutput struct {
 	Error     string   `json:"error,omitempty"`
 }
 
-// pageCall 是所有页面工具的公共执行路径。
+// pageTools 是所有页面工具的公共执行路径。
 //
-// 把 selector 解析、单步指令下发、结果拆包收敛到一处，各工具只负责
+// 把目标解析、单步指令下发、结果拆包收敛到一处，各工具只负责
 // 把自己的入参翻译成一条指令的 args。
-func pageCall(p PageProvider, selector *Selector, timeoutMs int, action string, args map[string]any) (*launchcode.PageResult, error) {
-	req := launchcode.PageRequest{
-		Steps:     []launchcode.PageStep{{Action: action, Args: args}},
-		TimeoutMs: timeoutMs,
+type pageTools struct {
+	PageProvider
+	targets *sessionTargets
+}
+
+// call 在目标实例上执行一条指令，并记下这个会话用过它。
+func (p pageTools) call(ctx context.Context, req *mcp.CallToolRequest, selector *Selector, timeoutMs int, action string, args map[string]any) (*launchcode.PageResult, error) {
+	target, err := p.targets.target(req, selector)
+	if err != nil {
+		return nil, err
 	}
-	if selector != nil {
-		req.Selector = selector.toLaunchSelector()
-	}
-	result, err := p.RunPageSteps(req)
+	result, err := p.RunPageSteps(ctx, launchcode.PageRequest{
+		PageTarget: target,
+		Steps:      []launchcode.PageStep{{Action: action, Args: args}},
+		TimeoutMs:  timeoutMs,
+	})
 	if err != nil {
 		return nil, asPageFailure(err)
 	}
+	p.targets.use(req, result.ProfileID, !target.Selector.IsEmpty())
 	return result, nil
 }
 
@@ -92,9 +111,9 @@ func pageStateOf(payload map[string]any) PageState {
 	return PageState{URL: url, Title: title}
 }
 
-// runPageAction 执行一条指令并组装标准的 pageOutput。
-func runPageAction(p PageProvider, selector *Selector, timeoutMs int, action string, args map[string]any) (*mcp.CallToolResult, pageOutput, map[string]any) {
-	result, err := pageCall(p, selector, timeoutMs, action, args)
+// run 执行一条指令并组装标准的 pageOutput。
+func (p pageTools) run(ctx context.Context, req *mcp.CallToolRequest, selector *Selector, timeoutMs int, action string, args map[string]any) (*mcp.CallToolResult, pageOutput, map[string]any) {
+	result, err := p.call(ctx, req, selector, timeoutMs, action, args)
 	if err != nil {
 		return toolError(err), pageOutput{}, nil
 	}
@@ -104,7 +123,7 @@ func runPageAction(p PageProvider, selector *Selector, timeoutMs int, action str
 		return toolError(stepErr), pageOutput{ProfileID: result.ProfileID, Error: stepErr.Error()}, payload
 	}
 
-	out := pageOutput{ProfileID: result.ProfileID, OK: true, Page: pageStateOf(payload)}
+	out := pageOutput{ProfileID: result.ProfileID, OK: true, Page: pageStateOf(payload), sessionNote: noteOf(result)}
 	applyEffect(&out, payload)
 	return nil, out, payload
 }
@@ -128,7 +147,7 @@ func applyEffect(out *pageOutput, payload map[string]any) {
 
 // targetInput 是所有页面工具共享的目标与超时参数。
 type targetInput struct {
-	Selector  *Selector `json:"selector,omitempty" jsonschema:"目标实例；省略则作用于当前活动实例"`
+	Selector  *Selector `json:"selector,omitempty" jsonschema:"目标实例；省略则接着用本会话上次用的，没用过时用当前活动实例"`
 	TimeoutMs int       `json:"timeoutMs,omitempty" jsonschema:"单步超时毫秒数，默认 30000，上限 300000"`
 }
 
@@ -265,12 +284,13 @@ type extractInput struct {
 }
 
 type extractOutput struct {
-	ProfileID string   `json:"profileId"`
-	OK        bool     `json:"ok"`
-	Mode      string   `json:"mode"`
-	Value     string   `json:"value,omitempty" jsonschema:"单个结果，仅在 all 为 false 时返回"`
-	Values    []string `json:"values,omitempty" jsonschema:"全部结果，仅在 all 为 true 时返回"`
-	Count     int      `json:"count,omitempty"`
+	ProfileID string `json:"profileId"`
+	OK        bool   `json:"ok"`
+	sessionNote
+	Mode   string   `json:"mode"`
+	Value  string   `json:"value,omitempty" jsonschema:"单个结果，仅在 all 为 false 时返回"`
+	Values []string `json:"values,omitempty" jsonschema:"全部结果，仅在 all 为 true 时返回"`
+	Count  int      `json:"count,omitempty"`
 }
 
 type evaluateInput struct {
@@ -282,37 +302,43 @@ type evaluateInput struct {
 type evaluateOutput struct {
 	ProfileID string `json:"profileId"`
 	OK        bool   `json:"ok"`
-	Value     any    `json:"value" jsonschema:"表达式的返回值；不可序列化的部分会被转成字符串描述"`
+	sessionNote
+	Value any `json:"value" jsonschema:"表达式的返回值；不可序列化的部分会被转成字符串描述"`
 }
 
 type tabsInput struct {
 	targetInput
 	Op    string `json:"op,omitempty" jsonschema:"操作：list（默认）/ new / select / close"`
-	Index *int   `json:"index,omitempty" jsonschema:"select / close 的目标标签页序号，从 0 开始"`
+	ID    string `json:"id,omitempty" jsonschema:"select / close 的目标标签页，用列表里的 id"`
+	Index *int   `json:"index,omitempty" jsonschema:"没有 id 时用：标签页在本会话最近一次列表里的序号，从 0 开始"`
 	URL   string `json:"url,omitempty" jsonschema:"新标签页要打开的 URL，仅在 op 为 new 时使用"`
 }
 
 // PageTab 是一个标签页。
 type PageTab struct {
 	Index  int    `json:"index"`
+	ID     string `json:"id,omitempty" jsonschema:"标签页的标识，关闭前一直不变"`
 	URL    string `json:"url,omitempty"`
 	Title  string `json:"title,omitempty"`
 	Active bool   `json:"active,omitempty"`
 }
 
 type tabsOutput struct {
-	ProfileID string    `json:"profileId"`
-	OK        bool      `json:"ok"`
-	Count     int       `json:"count"`
-	Items     []PageTab `json:"items,omitempty"`
-	Page      PageState `json:"page,omitempty"`
+	ProfileID string `json:"profileId"`
+	OK        bool   `json:"ok"`
+	sessionNote
+	Count int       `json:"count"`
+	Items []PageTab `json:"items,omitempty"`
+	Tab   *PageTab  `json:"tab,omitempty" jsonschema:"这次新建、切换或关闭的标签页"`
+	Page  PageState `json:"page,omitempty"`
 }
 
 type releaseInput struct {
-	Selector *Selector `json:"selector,omitempty" jsonschema:"目标实例；省略则释放当前活动实例的会话"`
+	Selector *Selector `json:"selector,omitempty" jsonschema:"目标实例；省略则是本会话上次用的，没用过时是当前活动实例"`
 }
 
 type releaseOutput struct {
 	ProfileID string `json:"profileId"`
 	Released  bool   `json:"released"`
+	Shared    bool   `json:"shared,omitempty" jsonschema:"还有别的客户端在用，连接留着"`
 }

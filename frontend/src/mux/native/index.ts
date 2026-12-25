@@ -1,3 +1,5 @@
 export { NativeBrowserButton } from './NativeBrowserButton'
 export { NativeNotice } from './NativeNotice'
+export { NativeQuitNotice } from './NativeQuitNotice'
+export { NativeStopConfirm } from './NativeStopConfirm'
 export { isProfileReady, nativeLabelOf, nativeProfileOf, useNativeProfiles } from './useNative'

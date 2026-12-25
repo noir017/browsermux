@@ -256,6 +256,8 @@ func TestCDPProfileProxyForwardsToProfileAndRewritesForRequestHost(t *testing.T)
 		&browser.Profile{ProfileId: "p-1", ProfileName: "shop-a", Running: true},
 	)
 	fx.server.SetActiveProfile(&browser.Profile{ProfileId: "p-0", DebugPort: 1, DebugReady: true})
+	// 经转发访问时，对外地址要先列入白名单。
+	fx.server.SetAllowedHosts([]string{"browser.example"})
 
 	var version map[string]interface{}
 	if status := fx.get(t, "/cdp/shop-a/json/version/", "browser.example:9000", &version); status != http.StatusOK {

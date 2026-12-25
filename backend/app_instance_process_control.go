@@ -20,7 +20,7 @@ func (a *App) stopProcessCmd(cmd *exec.Cmd) error {
 	}
 
 	if native.Owns(cmd) {
-		return native.Close(cmd, muxNativeCloseTimeout, isProcessAlive)
+		return a.muxCloseNative(cmd)
 	}
 
 	if stdruntime.GOOS == "windows" {

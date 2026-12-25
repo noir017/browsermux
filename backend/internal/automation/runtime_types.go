@@ -76,6 +76,7 @@ type Manager struct {
 	pageMu       sync.Mutex
 	pageSessions map[string]*pageSession
 	pageReaperOn bool
+	pageClients  pageClientTable
 }
 
 type activeTask struct {

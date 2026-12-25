@@ -37,6 +37,11 @@ export async function fetchNativeProfiles(): Promise<NativeProfile[]> {
   return (await bindings?.NativeProfiles?.()) || []
 }
 
+export async function fetchNativeClosedOnQuit(): Promise<string[]> {
+  const bindings: any = await getBindings()
+  return (await bindings?.NativeClosedOnQuit?.()) || []
+}
+
 export async function createNativeProfile(browser: string, userDir: string, allowControl: boolean): Promise<void> {
   const bindings: any = await getBindings()
   await bindings.NativeProfileCreate(browser, userDir, allowControl)

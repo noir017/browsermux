@@ -47,7 +47,7 @@ func waitBrowserDebugPortReady(initialDebugPort int, userDataDir string, timeout
 			if !exitObserved {
 				exitResult = monitor.Result()
 				exitObserved = true
-				if !allowDetachedGrace {
+				if !allowDetachedGrace || muxStartupCrashed(exitResult, userDataDir) {
 					return 0, newBrowserStartupExitError(exitResult)
 				}
 				exitDeadline := time.Now().Add(browserLauncherDetachGraceWindow)
@@ -61,7 +61,7 @@ func waitBrowserDebugPortReady(initialDebugPort int, userDataDir string, timeout
 	if !exitObserved && monitor != nil && monitor.HasExited() {
 		exitResult = monitor.Result()
 		exitObserved = true
-		if !allowDetachedGrace {
+		if !allowDetachedGrace || muxStartupCrashed(exitResult, userDataDir) {
 			return 0, newBrowserStartupExitError(exitResult)
 		}
 		postExitDeadline := time.Now().Add(browserLauncherDetachGraceWindow)

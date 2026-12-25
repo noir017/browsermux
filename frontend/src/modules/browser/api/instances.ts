@@ -1,3 +1,4 @@
+import { confirmNativeStop } from '../../../mux/native/confirmStop'
 import type { BrowserProfile, BrowserTab } from '../types'
 import { getBindings, getMockProfiles, nowISOString, setMockProfiles } from './runtime'
 
@@ -57,6 +58,7 @@ export async function openBrowserFingerprintCheck(profileId: string): Promise<Br
 export async function stopBrowserInstance(profileId: string): Promise<BrowserProfile | null> {
   const bindings: any = await getBindings()
   if (bindings?.BrowserInstanceStop) {
+    if (!(await confirmNativeStop(profileId))) return bindings.BrowserInstanceStatus(profileId)
     return (await bindings.BrowserInstanceStop(profileId)) || null
   }
 
@@ -72,6 +74,7 @@ export async function stopBrowserInstance(profileId: string): Promise<BrowserPro
 export async function restartBrowserInstance(profileId: string): Promise<BrowserProfile | null> {
   const bindings: any = await getBindings()
   if (bindings?.BrowserInstanceRestart) {
+    if (!(await confirmNativeStop(profileId))) return bindings.BrowserInstanceStatus(profileId)
     return (await bindings.BrowserInstanceRestart(profileId)) || null
   }
   await stopBrowserInstance(profileId)

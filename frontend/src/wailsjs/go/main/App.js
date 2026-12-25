@@ -834,6 +834,10 @@ export function NativeBrowsers() {
   return window['go']['main']['App']['NativeBrowsers']();
 }
 
+export function NativeClosedOnQuit() {
+  return window['go']['main']['App']['NativeClosedOnQuit']();
+}
+
 export function NativeProfileCreate(arg1, arg2, arg3) {
   return window['go']['main']['App']['NativeProfileCreate'](arg1, arg2, arg3);
 }

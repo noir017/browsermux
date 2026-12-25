@@ -21,6 +21,8 @@ import {
   WindowMinimise,
 } from "./wailsjs/runtime/runtime";
 
+import { NativeQuitNotice, NativeStopConfirm } from "./mux/native";
+
 const QuickLaunchModal = lazyNamed(
   () => import("./modules/browser/components/QuickLaunchModal"),
   "QuickLaunchModal",
@@ -289,6 +291,7 @@ function CloseConfirmModal() {
             可仅退出应用，或连同浏览器一起关闭。
           </p>
         )}
+        <NativeQuitNotice open={open} />
 
         <div
           className={`w-full ${importInProgress ? "flex gap-3" : "flex flex-col gap-2"}`}
@@ -383,6 +386,7 @@ function App() {
             <AppRoutes />
           </Suspense>
         </Layout>
+        <NativeStopConfirm />
         <ToastContainer />
         <CloseConfirmModal />
         <DatabaseReplacedModal />

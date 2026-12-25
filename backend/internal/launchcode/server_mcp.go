@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"strings"
 	"sync"
+	"sync/atomic"
 )
 
 // muxServerState 是 BrowserMux 给 LaunchServer 增加的字段。
@@ -15,6 +16,8 @@ type muxServerState struct {
 	proxy      ProxyProvider
 	pageMu     sync.RWMutex
 	page       PageDriver
+	// allowedHosts 见 SetAllowedHosts。
+	allowedHosts atomic.Pointer[map[string]struct{}]
 }
 
 // SetMCPHandler 注册 MCP 端点。
