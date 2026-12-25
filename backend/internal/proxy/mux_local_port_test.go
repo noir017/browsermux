@@ -142,3 +142,35 @@ func TestMuxIdleBridgeGivesUpItsPort(t *testing.T) {
 		t.Fatalf("让出端口花了 %s", spent)
 	}
 }
+
+// 程序崩溃或“仅退出应用”后，原来的 xray 还占着链式代理的固定端口。重开程序再启动实例时要能接着用，
+// 不能一直报端口被占用；换成别的节点时仍然要报错，浏览器可能还在用原来的节点。
+func TestMuxChainPortHeldByLeftoverProcess(t *testing.T) {
+	previous, _ := newMuxXrayManager(t)
+	port := proxytest.FreePort(t)
+	exit := proxytest.NewUpstream(t)
+	node := proxytest.NewUpstream(t).ChainVia(exit, port)
+	_, key, err := previous.AcquireBridge(node, nil, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	leftover := previous.muxPID(key)
+
+	reopened := NewXrayManager(previous.Config, previous.AppRoot)
+	t.Cleanup(reopened.StopAll)
+	other := proxytest.NewUpstream(t).ChainVia(exit, port)
+	if _, _, err := reopened.AcquireBridge(other, nil, ""); err == nil || !strings.Contains(err.Error(), "已被占用") {
+		t.Errorf("别的节点不应当抢走端口: %v", err)
+	}
+	if previous.muxPID(key) != leftover {
+		t.Fatal("别的节点启动时把原来的进程停掉了")
+	}
+
+	proxyURL, _, err := reopened.AcquireBridge(node, nil, "")
+	if err != nil {
+		t.Fatalf("同一个节点应当能重新启动: %v", err)
+	}
+	if body, err := proxytest.Get(proxyURL, proxytest.NewOrigin(t).URL); err != nil || body == "" {
+		t.Errorf("重新启动后代理不通: %q %v", body, err)
+	}
+}

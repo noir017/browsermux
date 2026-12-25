@@ -62,7 +62,11 @@ func (m *XrayManager) reservePort(key string, port int) (release func(), err err
 			wait = localPortRestartWait
 		}
 	}
+	started := m.Bridges[key] != nil
 	m.mu.Unlock()
+	if !started && !localPortFree(port) {
+		m.stopLeftover(key)
+	}
 	return reserveLocalPort(port, wait)
 }
 
