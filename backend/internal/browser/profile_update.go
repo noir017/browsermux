@@ -48,8 +48,8 @@ func (m *Manager) Update(profileId string, input ProfileInput) (*Profile, error)
 		_ = ClearProfileProxyBinding(profile)
 	}
 	profile.MemoryLimitMB = normalizeMemoryLimitMB(input.MemoryLimitMB)
-	profile.LaunchArgs = input.LaunchArgs
-	profile.Tags = input.Tags
+	profile.LaunchArgs = append([]string{}, input.LaunchArgs...)
+	profile.Tags = append([]string{}, input.Tags...)
 	profile.Keywords = append([]string{}, input.Keywords...)
 	profile.GroupId = buildProfileGroupID(input.GroupId)
 	profile.UpdatedAt = time.Now().Format(time.RFC3339)
