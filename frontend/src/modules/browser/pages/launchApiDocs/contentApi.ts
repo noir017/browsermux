@@ -105,7 +105,7 @@ curl -X POST http://127.0.0.1:19876/api/launch \\
   "profileId": "550e8400-e29b-41d4-a716-446655440000",
   "launchCode": "BUYER_001",
   "debugReady": true,
-  "cdpUrl": "http://127.0.0.1:19876"
+  "cdpUrl": "http://127.0.0.1:19876/cdp/550e8400-e29b-41d4-a716-446655440000"
 }
 \`\`\`
 
@@ -119,6 +119,8 @@ curl -X POST http://127.0.0.1:19876/api/launch \\
 ## 记住这几个规则
 
 \`\`\`text
+有正文的请求必须带 Content-Type: application/json，否则 415
+网页里发出的请求一律拒绝 -> 403
 launchCode 冲突 -> 409
 PUT 是整份更新
 运行中的实例不能直接 DELETE

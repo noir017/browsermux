@@ -30,6 +30,8 @@ type fakeProvider struct {
 
 	// pageResult 非空时覆盖 RunPageSteps 的默认成功返回。
 	pageResult *launchcode.PageResult
+	// onPageSteps 非空时由它处理页面指令，用于并发和取消的测试。
+	onPageSteps func(context.Context, launchcode.PageRequest) (*launchcode.PageResult, error)
 
 	sessionReady bool
 	failWith     error
@@ -204,7 +206,10 @@ func (f *fakeProvider) ListCores() ([]config.BrowserCore, error) {
 	return f.cores, nil
 }
 
-func (f *fakeProvider) RunPageSteps(req launchcode.PageRequest) (*launchcode.PageResult, error) {
+func (f *fakeProvider) RunPageSteps(ctx context.Context, req launchcode.PageRequest) (*launchcode.PageResult, error) {
+	if f.onPageSteps != nil {
+		return f.onPageSteps(ctx, req)
+	}
 	f.lastPageRequest = req
 	f.lastSelector = req.Selector
 	if f.failWith != nil {
@@ -226,12 +231,14 @@ func (f *fakeProvider) RunPageSteps(req launchcode.PageRequest) (*launchcode.Pag
 	return &launchcode.PageResult{ProfileID: "p1", OK: true, Steps: steps}, nil
 }
 
-func (f *fakeProvider) ClosePageSession(selector launchcode.LaunchSelector) (string, error) {
-	f.lastSelector = selector
+func (f *fakeProvider) ExplicitTargetOnly(string) bool { return false }
+
+func (f *fakeProvider) ClosePageSession(target launchcode.PageTarget, _ func(string) bool) (*launchcode.PageRelease, error) {
+	f.lastSelector = target.Selector
 	if f.failWith != nil {
-		return "", f.failWith
+		return nil, f.failWith
 	}
-	return "p1", nil
+	return &launchcode.PageRelease{ProfileID: "p1"}, nil
 }
 
 // newTestClient 建立一对内存传输的 client/server，返回已完成 initialize 的会话。

@@ -37,17 +37,21 @@ func newAppPageDriver(app *App) launchcode.PageDriver {
 }
 
 // RunPageSteps 解析目标实例，然后把指令交给常驻会话执行。
-func (d appPageDriver) RunPageSteps(req launchcode.PageRequest) (*launchcode.PageResult, error) {
+func (d appPageDriver) RunPageSteps(ctx context.Context, req launchcode.PageRequest) (*launchcode.PageResult, error) {
 	if d.app == nil {
 		return nil, launchcode.NewServiceError(http.StatusServiceUnavailable, "page automation api is unavailable")
 	}
 
-	ctx := context.Background()
-	if _, err := d.app.ensureAutomationReady(ctx); err != nil {
+	// 首次安装运行时要几分钟，比多数客户端等得久：客户端走了也装完，下次就能用。
+	if _, err := d.app.ensureAutomationReady(context.WithoutCancel(ctx)); err != nil {
 		return nil, launchcode.NewServiceError(http.StatusServiceUnavailable, err.Error())
 	}
+	// 没人等结果了，就不要再启动实例。
+	if err := ctx.Err(); err != nil {
+		return nil, launchcode.NewServiceError(http.StatusServiceUnavailable, "操作没有执行：调用方已经放弃")
+	}
 
-	profileID, launchCode, err := d.app.resolvePageTarget(req.Selector)
+	profileID, launchCode, err := d.app.resolvePageTarget(req.PageTarget)
 	if err != nil {
 		return nil, err
 	}
@@ -69,6 +73,7 @@ func (d appPageDriver) RunPageSteps(req launchcode.PageRequest) (*launchcode.Pag
 
 	outcome, err := d.app.automationMgr.RunPageCommands(ctx, automation.PageCommandRequest{
 		ProfileID: profileID,
+		Client:    req.Client,
 		// 用解析后的 profileId 而不是原始 selector：目标已经确定，
 		// 让 Node 侧再解析一次只会引入歧义风险。
 		Selector:         map[string]any{"profileId": profileID},
@@ -107,18 +112,18 @@ func (d appPageDriver) RunPageSteps(req launchcode.PageRequest) (*launchcode.Pag
 
 // ClosePageSession 释放常驻会话。与 RunPageSteps 不同，这里不启动实例——
 // 要关掉的东西不存在时，静默成功比报错更合理。
-func (d appPageDriver) ClosePageSession(selector launchcode.LaunchSelector) (string, error) {
+func (d appPageDriver) ClosePageSession(target launchcode.PageTarget, connected func(client string) bool) (*launchcode.PageRelease, error) {
 	if d.app == nil || d.app.automationMgr == nil {
-		return "", launchcode.NewServiceError(http.StatusServiceUnavailable, "page automation api is unavailable")
+		return nil, launchcode.NewServiceError(http.StatusServiceUnavailable, "page automation api is unavailable")
 	}
 
-	profileID, err := d.app.resolvePageTargetWithoutStart(selector)
+	profileID, err := d.app.resolvePageTargetWithoutStart(target)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 
-	d.app.automationMgr.ClosePageSession(profileID)
-	return profileID, nil
+	shared := d.app.automationMgr.ReleasePageSession(profileID, target.Client, d.app.pageSessionIdleTimeout(), connected)
+	return &launchcode.PageRelease{ProfileID: profileID, Shared: shared}, nil
 }
 
 // collectPageScreenshots 把落盘的截图读进内存并删除源文件。
@@ -210,10 +215,27 @@ func (a *App) ensureAutomationReady(ctx context.Context) (automation.RuntimeStat
 }
 
 // resolvePageTarget 解析目标实例并确保它已启动、CDP 可接管。
-// selector 为空时沿用当前挂在统一 CDP 入口上的实例。
-func (a *App) resolvePageTarget(selector launchcode.LaunchSelector) (string, string, error) {
+// selector 为空时用客户端正在用的实例，再没有就用当前挂在统一 CDP 入口上的实例；
+// 这两种都不会启动实例。
+func (a *App) resolvePageTarget(target launchcode.PageTarget) (string, string, error) {
 	if a.launchServer == nil {
 		return "", "", launchcode.NewServiceError(http.StatusServiceUnavailable, "launch server is not initialized")
+	}
+
+	selector := target.Selector
+	if selector.IsEmpty() && target.CurrentProfileID != "" {
+		profile, err := a.launchServer.StatusProfile(target.CurrentProfileID)
+		if err != nil {
+			return "", "", err
+		}
+		if !profile.Running {
+			return "", "", launchcode.NewServiceError(http.StatusBadRequest, "之前用的实例已经停止，请用 selector 指定目标实例")
+		}
+		if profile.DebugReady {
+			return profile.ProfileId, profile.LaunchCode, nil
+		}
+		// 刚启动、调试端口还没就绪，往下等它。
+		selector = launchcode.LaunchSelector{ProfileID: target.CurrentProfileID}
 	}
 
 	if selector.IsEmpty() {
@@ -252,11 +274,15 @@ func (a *App) resolvePageTarget(selector launchcode.LaunchSelector) (string, str
 }
 
 // resolvePageTargetWithoutStart 只做定位，不触发启动，用于释放会话。
-func (a *App) resolvePageTargetWithoutStart(selector launchcode.LaunchSelector) (string, error) {
+func (a *App) resolvePageTargetWithoutStart(target launchcode.PageTarget) (string, error) {
 	if a.launchServer == nil {
 		return "", launchcode.NewServiceError(http.StatusServiceUnavailable, "launch server is not initialized")
 	}
 
+	selector := target.Selector
+	if selector.IsEmpty() && target.CurrentProfileID != "" {
+		return target.CurrentProfileID, nil
+	}
 	if selector.IsEmpty() {
 		session, err := a.launchServer.ActiveRuntimeSession()
 		if err != nil {

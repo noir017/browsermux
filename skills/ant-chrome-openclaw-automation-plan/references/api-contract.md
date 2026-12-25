@@ -109,7 +109,7 @@ POST /api/runtime/session
   "debugPort": 9333,
   "debugReady": true,
   "active": true,
-  "cdpUrl": "http://127.0.0.1:19876",
+  "cdpUrl": "http://127.0.0.1:19876/cdp/profile-123",
   "directDebugUrl": "http://127.0.0.1:9333",
   "timeoutMs": 45000
 }

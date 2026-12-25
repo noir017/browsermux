@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -17,8 +18,8 @@ import (
 // 关键取舍：
 //   - 会话表用独立的 pageMu，不复用 m.mu。m.mu 覆盖安装流程与状态读取，
 //     在持有它时去 spawn 进程会把安装也一起阻塞，且容易和 registerTask 形成锁序问题。
-//   - 崩溃重拉只对一次调用里的第一条指令生效。后续指令已经产生了副作用
-//     （点击、导航），重放会重复执行。
+//   - 只有指令没发出去时才换个会话重来。已经发出的，哪怕超时或中途断开，
+//     浏览器那边都可能执行了，重来会重复提交，只能如实报错。
 //   - 脚本任务开跑前会主动关掉同实例的页面会话，见 RunScriptTask。
 
 // RunPageCommands 在目标实例的常驻会话上依次执行指令。
@@ -45,6 +46,7 @@ func (m *Manager) RunPageCommands(ctx context.Context, req PageCommandRequest) (
 		return PageCommandResult{}, fmt.Errorf("自动化运行时尚未就绪")
 	}
 
+	m.pageClients.touch(profileID, req.Client, pagePosition{})
 	session, reused, err := m.acquirePageSession(state, req)
 	if err != nil {
 		return PageCommandResult{}, err
@@ -59,45 +61,38 @@ func (m *Manager) RunPageCommands(ctx context.Context, req PageCommandRequest) (
 	}
 
 	for index, command := range req.Commands {
-		if err := ctx.Err(); err != nil {
+		command.Client = req.Client
+		step, err := session.call(ctx, command, req.Timeout)
+		if ctx.Err() != nil && errors.Is(err, ctx.Err()) {
 			result.OK = false
-			result.Error = taskContextErrorMessage(err, req.Timeout)
+			result.Error = err.Error() // 会话本身没有问题，留着
+			return result, nil
+		}
+		if index == 0 && errors.Is(err, errPageCommandNotSent) {
+			// 会话在上次调用之后断了（实例重启过、空闲回收），指令还没发出去，换个会话再发。
+			m.dropPageSession(profileID, session)
+			fresh, freshReused, spawnErr := m.acquirePageSession(state, req)
+			if spawnErr != nil {
+				result.OK = false
+				result.Error = fmt.Sprintf("%s：页面会话已断开，且无法重建：%s", errPageCommandNotSent, spawnErr)
+				return result, nil
+			}
+			session = fresh
+			result.Reused = freshReused
+			result.Session = fresh.session
+			step, err = session.call(ctx, command, req.Timeout)
+		}
+		if err != nil {
+			m.dropPageSession(profileID, session)
+			result.OK = false
+			result.Error = err.Error()
+			if index > 0 {
+				result.Error = fmt.Sprintf("页面会话在第 %d 条指令（%s）中断：%s", index+1, command.Action, err.Error())
+			}
 			return result, nil
 		}
 
-		step, err := session.call(command, req.Timeout)
-		if err != nil {
-			// 会话已死。第一条指令还没产生任何副作用，可以安全地换个新会话重来；
-			// 后续指令重放会重复副作用，只能如实报错。
-			m.dropPageSession(profileID, session)
-			if index == 0 && !reused {
-				result.OK = false
-				result.Error = err.Error()
-				return result, nil
-			}
-			if index == 0 {
-				fresh, _, spawnErr := m.acquirePageSession(state, req)
-				if spawnErr != nil {
-					result.OK = false
-					result.Error = fmt.Sprintf("页面会话已失效且无法重建：%s", spawnErr.Error())
-					return result, nil
-				}
-				session = fresh
-				result.Reused = false
-				result.Session = fresh.session
-				if step, err = session.call(command, req.Timeout); err != nil {
-					m.dropPageSession(profileID, session)
-					result.OK = false
-					result.Error = err.Error()
-					return result, nil
-				}
-			} else {
-				result.OK = false
-				result.Error = fmt.Sprintf("页面会话在第 %d 条指令（%s）中断：%s", index+1, command.Action, err.Error())
-				return result, nil
-			}
-		}
-
+		m.pageClients.touch(profileID, req.Client, step.position)
 		result.Results = append(result.Results, step)
 		if !step.OK {
 			// 指令级失败不代表会话坏了，但后续指令通常依赖前一步的结果，继续跑没有意义。
@@ -208,10 +203,8 @@ func (m *Manager) spawnPageSession(state RuntimeState, req PageCommandRequest) (
 		LaunchAuthValue:  strings.TrimSpace(req.LaunchAuthValue),
 		ArtifactDir:      strings.TrimSpace(req.ArtifactDir),
 	}
-	if req.Timeout > 0 {
-		payload.DefaultTimeoutMs = req.Timeout.Milliseconds()
-	}
 	payload.ConnectTimeoutMs = pageSessionReadyTimeout.Milliseconds()
+	payload.pageHandover = m.pageClients.handover(strings.TrimSpace(req.ProfileID))
 
 	payloadPath, err := m.writePageSessionPayload(payload)
 	if err != nil {
@@ -242,7 +235,6 @@ func (m *Manager) spawnPageSession(state RuntimeState, req PageCommandRequest) (
 	session := &pageSession{
 		profileID: strings.TrimSpace(req.ProfileID),
 		proc:      &nodeSessionProcess{cmd: cmd, stdin: stdin, stdout: stdout},
-		lastUsed:  time.Now(),
 	}
 	session.reader = bufio.NewReaderSize(stdout, 64<<10)
 
@@ -300,12 +292,10 @@ func (m *Manager) reapIdlePageSessions(idleTimeout time.Duration) {
 	defer ticker.Stop()
 
 	for range ticker.C {
-		now := time.Now()
-
 		m.pageMu.Lock()
 		expired := make([]*pageSession, 0)
 		for profileID, session := range m.pageSessions {
-			if session == nil || session.isClosed() || now.Sub(session.touchedAt()) > idleTimeout {
+			if session == nil || session.isClosed() || session.idleFor(idleTimeout) {
 				expired = append(expired, session)
 				delete(m.pageSessions, profileID)
 			}

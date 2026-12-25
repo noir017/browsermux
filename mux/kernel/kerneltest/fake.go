@@ -177,6 +177,8 @@ func (f *fake) handle(method string, params map[string]any) (map[string]any, boo
 		return map[string]any{"targetId": f.create(url)}, true
 	case "Target.getTargets":
 		return map[string]any{"targetInfos": f.targets}, true
+	case "Target.getTargetInfo":
+		return map[string]any{"targetInfo": map[string]any{}}, true
 	case "Network.setCookies":
 		f.cookies, _ = params["cookies"].([]any)
 	case "Network.getAllCookies":

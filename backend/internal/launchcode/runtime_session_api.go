@@ -187,6 +187,9 @@ func (s *LaunchServer) waitRuntimeDebugReady(profile *browser.Profile, timeout t
 
 func (s *LaunchServer) runtimeSessionPayload(profile *browser.Profile, timeout time.Duration, ready bool) map[string]interface{} {
 	payload := s.profileRuntimePayload(profile)
+	if cdpURL := s.profileCDPURL(profile); ready && cdpURL != "" {
+		payload["cdpPort"], payload["cdpUrl"] = s.Port(), cdpURL
+	}
 	payload["ready"] = ready
 	payload["timeoutMs"] = timeout.Milliseconds()
 	payload["waitTimedOut"] = !ready

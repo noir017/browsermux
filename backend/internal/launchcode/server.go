@@ -173,7 +173,7 @@ func (s *LaunchServer) Start() error {
 	if auth.Active() {
 		log.Info("LaunchServer API 认证已启用", logger.F("header", auth.Header))
 	} else if auth.Requested() && !auth.Configured() {
-		log.Warn("LaunchServer API 认证配置未生效", logger.F("reason", "api_key is empty"), logger.F("header", auth.Header))
+		log.Error("LaunchServer 要求 API 认证但没有配置 Key，所有请求都会被拒绝", logger.F("reason", "api_key is empty"), logger.F("header", auth.Header))
 	}
 	log.Info("LaunchServer 已启动", logger.F("port", port))
 
@@ -227,7 +227,7 @@ func listenerPort(ln net.Listener) (int, error) {
 	return port, nil
 }
 
-// Stop 优雅关闭（5 秒超时）
+// Stop 优雅关闭，等 5 秒后断开仍未结束的连接
 func (s *LaunchServer) Stop() error {
 	s.mu.Lock()
 	srv := s.server
@@ -245,6 +245,10 @@ func (s *LaunchServer) Stop() error {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		stopErr = srv.Shutdown(ctx)
 		cancel()
+		if errors.Is(stopErr, context.DeadlineExceeded) {
+			// MCP 事件流这类长连接不会自己结束，到时间就断开，不算停止失败。
+			stopErr = srv.Close()
+		}
 		if errors.Is(stopErr, net.ErrClosed) {
 			stopErr = nil
 		}

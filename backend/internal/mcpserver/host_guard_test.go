@@ -2,16 +2,29 @@ package mcpserver
 
 import (
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"ant-chrome/backend/internal/launchcode"
 )
 
-// Host 白名单的测试。
+// Host 白名单的测试，检查由 LaunchServer 统一做，这里按实际的挂载方式验证 /mcp。
 //
 // httptest 服务监听 127.0.0.1，正好复现 relay 场景：本地地址是回环，
 // 而客户端带来的 Host 是对外地址。
 
 const initializeBody = `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"host-test","version":"0"}}}`
+
+func newLaunchServerTestEndpoint(t *testing.T, allowedHosts ...string) string {
+	t.Helper()
+	server := launchcode.NewLaunchServer(nil, nil, nil, 0)
+	server.SetMCPHandler(DefaultPath, New(&fakeProvider{}, "test").Handler(Options{}))
+	server.SetAllowedHosts(allowedHosts)
+	front := httptest.NewServer(launchcode.NewTestHandler(server))
+	t.Cleanup(front.Close)
+	return front.URL + DefaultPath
+}
 
 func postInitializeWithHost(t *testing.T, endpoint string, host string) int {
 	t.Helper()
@@ -32,7 +45,7 @@ func postInitializeWithHost(t *testing.T, endpoint string, host string) int {
 }
 
 func TestDefaultRejectsForwardedHost(t *testing.T) {
-	endpoint := newHTTPTestServer(t, &fakeProvider{}, Options{})
+	endpoint := newLaunchServerTestEndpoint(t)
 
 	if status := postInitializeWithHost(t, endpoint, "10.0.0.31:19877"); status != http.StatusForbidden {
 		t.Fatalf("without allowed hosts a non-loopback Host must be rejected, got %d", status)
@@ -43,7 +56,7 @@ func TestDefaultRejectsForwardedHost(t *testing.T) {
 }
 
 func TestAllowedHostsPermitsListedHostOnly(t *testing.T) {
-	endpoint := newHTTPTestServer(t, &fakeProvider{}, Options{AllowedHosts: []string{"10.0.0.31"}})
+	endpoint := newLaunchServerTestEndpoint(t, "10.0.0.31")
 
 	cases := []struct {
 		host string
@@ -66,9 +79,7 @@ func TestAllowedHostsPermitsListedHostOnly(t *testing.T) {
 }
 
 func TestAllowedHostsIgnoresPortCaseAndBrackets(t *testing.T) {
-	endpoint := newHTTPTestServer(t, &fakeProvider{}, Options{
-		AllowedHosts: []string{" Browser.Mesh.Example:19877 ", "[fd00::31]", ""},
-	})
+	endpoint := newLaunchServerTestEndpoint(t, " Browser.Mesh.Example:19877 ", "[fd00::31]", "")
 
 	for _, host := range []string{"browser.mesh.example:8080", "BROWSER.MESH.EXAMPLE", "[fd00::31]:19877"} {
 		if status := postInitializeWithHost(t, endpoint, host); status != http.StatusOK {
@@ -78,7 +89,7 @@ func TestAllowedHostsIgnoresPortCaseAndBrackets(t *testing.T) {
 }
 
 func TestAllowedHostsSessionWorksEndToEnd(t *testing.T) {
-	endpoint := newHTTPTestServer(t, &fakeProvider{}, Options{AllowedHosts: []string{"127.0.0.1"}})
+	endpoint := newLaunchServerTestEndpoint(t, "127.0.0.1")
 
 	session := connectOverHTTP(t, endpoint)
 	if _, err := session.ListTools(t.Context(), nil); err != nil {

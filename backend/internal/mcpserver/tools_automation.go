@@ -119,7 +119,7 @@ type listScriptRunsOutput struct {
 	Items []ScriptRun `json:"items"`
 }
 
-func registerAutomationTools(srv *mcp.Server, p AutomationProvider) {
+func registerAutomationTools(srv *mcp.Server, p AutomationProvider, targets *sessionTargets) {
 	mcp.AddTool(srv, &mcp.Tool{
 		Name:        "ant_script_list",
 		Description: "列出已导入的自动化脚本。执行脚本前先用这个确认可用的 scriptId。",
@@ -165,13 +165,14 @@ func registerAutomationTools(srv *mcp.Server, p AutomationProvider) {
 		Description: "执行自动化脚本并等待结果。脚本会在目标实例里通过 Playwright 驱动浏览器，" +
 			"可能耗时较久。省略 selector 或 params 时使用脚本自带的默认值，这也是推荐用法。",
 		Annotations: mutating("执行自动化脚本"),
-	}, func(_ context.Context, _ *mcp.CallToolRequest, in runScriptInput) (*mcp.CallToolResult, runScriptOutput, error) {
+	}, func(_ context.Context, req *mcp.CallToolRequest, in runScriptInput) (*mcp.CallToolResult, runScriptOutput, error) {
 		request, err := buildScriptRunRequest(in)
 		if err != nil {
 			return toolError(err), runScriptOutput{}, nil
 		}
 
 		record, err := p.RunScript(request)
+		targets.followActive(req)
 		if err != nil {
 			return toolError(err), runScriptOutput{}, nil
 		}

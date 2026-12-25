@@ -44,10 +44,10 @@ type Provider interface {
 	PageProvider
 }
 
-// Server 持有 MCP 协议层与能力提供方。
+// Server 持有 MCP 协议层。
 type Server struct {
-	provider Provider
-	version  string
+	mcp   *mcp.Server
+	calls *callTracker
 }
 
 // New 创建 MCP 服务。version 会在 initialize 握手里上报给客户端。
@@ -55,25 +55,17 @@ func New(provider Provider, version string) *Server {
 	if version == "" {
 		version = "unknown"
 	}
-	return &Server{provider: provider, version: version}
-}
-
-// buildMCPServer 构造一个注册好全部工具的 *mcp.Server。
-//
-// 每个 HTTP 会话都会调用一次：SDK 的 session 状态挂在 *mcp.Server 上，
-// 复用同一个实例会让并发会话互相干扰。工具注册本身是纯内存操作，开销可忽略。
-func (s *Server) buildMCPServer() *mcp.Server {
-	srv := mcp.NewServer(&mcp.Implementation{
-		Name:    ServerName,
-		Version: s.version,
-	}, nil)
-
-	registerInstanceTools(srv, s.provider)
-	registerAutomationTools(srv, s.provider)
-	registerProxyTools(srv, s.provider)
-	registerPageTools(srv, s.provider)
-
-	return srv
+	// 只注册一次，所有会话共用：会话状态由 SDK 按会话保存，每个会话各注册一遍
+	// 要多占 1 到 2 MB，直到空闲超时才释放。
+	srv := mcp.NewServer(&mcp.Implementation{Name: ServerName, Version: version}, nil)
+	targets := newSessionTargets(srv, provider)
+	registerInstanceTools(srv, provider, targets)
+	registerAutomationTools(srv, provider, targets)
+	registerProxyTools(srv, provider)
+	registerPageTools(srv, pageTools{provider, targets})
+	calls := &callTracker{}
+	srv.AddReceivingMiddleware(calls.middleware)
+	return &Server{mcp: srv, calls: calls}
 }
 
 // Options 控制 MCP 传输层行为。
@@ -81,35 +73,25 @@ type Options struct {
 	// Stateless 为 true 时不维护会话状态，每个请求独立处理。
 	// 此时 GET / DELETE 返回 405，也无法接收服务端主动推送的消息。
 	Stateless bool
-
-	// AllowedHosts 是回环连接上额外放行的 Host 主机名（不含端口），
-	// 用于经 relay / 端口转发从其他机器访问的场景，见 host_guard.go。
-	// 为空时沿用 SDK 默认的 DNS rebinding 防护。
-	AllowedHosts []string
 }
 
 // Handler 返回 Streamable HTTP 形态的 http.Handler，用于挂载到 LaunchServer。
+// 它自己不检查 Host 和请求来源，由 LaunchServer 对所有路径统一检查（request_guard.go）。
 func (s *Server) Handler(opts Options) http.Handler {
-	allowed := normalizeAllowedHosts(opts.AllowedHosts)
-	handler := mcp.NewStreamableHTTPHandler(
-		func(*http.Request) *mcp.Server { return s.buildMCPServer() },
+	return s.calls.wrapHTTP(mcp.NewStreamableHTTPHandler(
+		func(*http.Request) *mcp.Server { return s.mcp },
 		&mcp.StreamableHTTPOptions{
 			Stateless:      opts.Stateless,
 			SessionTimeout: sessionTimeout,
-			// 有白名单时由 withAllowedHosts 接管同一项检查，SDK 那份必须关掉，
-			// 否则它会先于白名单把请求拒掉。
-			DisableLocalhostProtection: len(allowed) > 0,
+			// SDK 的检查没有白名单，会把经转发进来的请求一律拒掉。
+			DisableLocalhostProtection: true,
 		},
-	)
-	if len(allowed) == 0 {
-		return handler
-	}
-	return withAllowedHosts(handler, allowed)
+	))
 }
 
 // MCPServer 暴露底层 *mcp.Server，供 stdio 传输和测试直接使用。
 func (s *Server) MCPServer() *mcp.Server {
-	return s.buildMCPServer()
+	return s.mcp
 }
 
 // ToolCount 返回对外暴露的工具数量，供设置页展示。

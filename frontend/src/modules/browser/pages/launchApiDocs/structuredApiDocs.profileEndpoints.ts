@@ -319,7 +319,7 @@ export const PROFILE_API_ENDPOINT_DOCS: StructuredApiEndpointDoc[] = [
   "debugPort": 9333,
   "debugReady": true,
   "cdpPort": 19876,
-  "cdpUrl": "http://127.0.0.1:19876"
+  "cdpUrl": "http://127.0.0.1:19876/cdp/550e8400-e29b-41d4-a716-446655440000"
 }`,
     },
     responseCodes: [
@@ -371,7 +371,7 @@ export const PROFILE_API_ENDPOINT_DOCS: StructuredApiEndpointDoc[] = [
   "profileName": "buyer-001",
   "launchCode": "BUYER_001",
   "debugReady": true,
-  "cdpUrl": "http://127.0.0.1:19876"
+  "cdpUrl": "http://127.0.0.1:19876/cdp/550e8400-e29b-41d4-a716-446655440000"
 }`,
     },
     responseCodes: [

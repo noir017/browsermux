@@ -1,11 +1,25 @@
 package automation
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
 )
+
+// pageCommandGrace 是在指令自身的超时之外多等的时间。Node 侧执行指令本身也有超时，
+// 留出余量，避免 Go 先超时把会话判死。
+var pageCommandGrace = 10 * time.Second
+
+// errPageCommandNotSent 表示指令没有发给浏览器，换个会话重来不会重复执行。
+// call 返回的其他错误都发生在发出之后：操作可能已经执行，不能重来。
+var errPageCommandNotSent = errors.New("操作没有执行")
+
+func pageCommandAbandoned(err error) error {
+	return fmt.Errorf("%w：调用方已经放弃（%w）", errPageCommandNotSent, err)
+}
 
 // 单个会话的 NDJSON 一问一答。
 //
@@ -15,9 +29,11 @@ import (
 
 // call 发送一条指令并等待其响应。
 //
-// 返回 error 表示会话本身出了问题（管道断了、超时、进程死了），调用方应丢弃会话；
+// 返回 error 表示会话本身出了问题（管道断了、超时、进程死了），调用方应丢弃会话，
+// 只有 errPageCommandNotSent 可以换个会话重来；
+// ctx 只在发出之前有用：已经发出的收不回来，要等到它的响应，下一条才能对得上。
 // 指令自身执行失败通过 PageStepResult.OK=false 表达，不算 error。
-func (s *pageSession) call(command PageCommand, timeout time.Duration) (PageStepResult, error) {
+func (s *pageSession) call(ctx context.Context, command PageCommand, timeout time.Duration) (PageStepResult, error) {
 	action := strings.TrimSpace(command.Action)
 	if action == "" {
 		return PageStepResult{}, fmt.Errorf("page action is required")
@@ -26,38 +42,47 @@ func (s *pageSession) call(command PageCommand, timeout time.Duration) (PageStep
 		timeout = 30 * time.Second
 	}
 
+	s.pending.Add(1)
+	defer s.pending.Add(-1)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	if s.closed {
-		return PageStepResult{}, fmt.Errorf("页面会话已关闭")
+	if s.isClosed() {
+		return PageStepResult{}, fmt.Errorf("%w：页面会话已关闭", errPageCommandNotSent)
+	}
+	// 排队等锁的这段时间里，调用方可能已经放弃了。
+	if err := ctx.Err(); err != nil {
+		return PageStepResult{}, pageCommandAbandoned(err)
 	}
 
 	s.nextID++
 	id := s.nextID
 
-	line, err := marshalCommand(id, PageCommand{Action: action, Args: command.Args})
+	line, err := marshalCommand(id, PageCommand{Action: action, Args: command.Args, Client: command.Client}, timeout)
 	if err != nil {
 		return PageStepResult{}, fmt.Errorf("序列化页面指令失败: %w", err)
 	}
-	if _, err := s.proc.Write(line); err != nil {
+	if written, err := s.proc.Write(line); err != nil {
 		s.markClosed()
-		return PageStepResult{}, fmt.Errorf("页面会话已断开: %w", err)
+		if written > 0 {
+			return PageStepResult{}, fmt.Errorf("页面会话已断开: %w", err)
+		}
+		return PageStepResult{}, fmt.Errorf("%w：页面会话已断开: %v", errPageCommandNotSent, err)
 	}
 
-	// Node 侧执行指令本身也有超时，这里再宽限一点，避免 Go 先超时把会话判死。
-	envelope, err := s.readEnvelope(id, timeout+10*time.Second)
+	envelope, err := s.readEnvelope(id, timeout+pageCommandGrace)
 	if err != nil {
 		s.markClosed()
 		return PageStepResult{}, err
 	}
 
-	s.lastUsed = time.Now()
+	s.touch()
 	return PageStepResult{
-		Action: action,
-		OK:     envelope.OK,
-		Result: envelope.Result,
-		Error:  envelope.Error,
+		Action:   action,
+		OK:       envelope.OK,
+		Result:   envelope.Result,
+		Error:    envelope.Error,
+		position: envelope.pagePosition,
 	}, nil
 }
 
@@ -75,7 +100,7 @@ func (s *pageSession) awaitReady(timeout time.Duration) error {
 	}
 
 	s.session = envelope.Session
-	s.lastUsed = time.Now()
+	s.touch()
 	return nil
 }
 
@@ -160,15 +185,15 @@ func describeEnvelope(envelope sessionEnvelope) string {
 }
 
 func (s *pageSession) markClosed() {
-	if s.closed {
+	if s.closed.Swap(true) {
 		return
 	}
-	s.closed = true
 	if s.proc != nil {
 		_ = s.proc.Kill()
 	}
 }
 
+// close 等正在执行的指令结束再关。不要握着会话表的锁调用它。
 func (s *pageSession) close() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -176,13 +201,14 @@ func (s *pageSession) close() {
 }
 
 func (s *pageSession) isClosed() bool {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.closed
+	return s.closed.Load()
 }
 
-func (s *pageSession) touchedAt() time.Time {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.lastUsed
+func (s *pageSession) touch() {
+	s.lastUsed.Store(time.Now().UnixNano())
+}
+
+// idleFor 判断会话是不是空闲超过了 timeout。正在执行的指令可能比 timeout 还久，不算空闲。
+func (s *pageSession) idleFor(timeout time.Duration) bool {
+	return s.pending.Load() == 0 && time.Since(time.Unix(0, s.lastUsed.Load())) > timeout
 }

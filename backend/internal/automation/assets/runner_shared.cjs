@@ -81,14 +81,21 @@ function buildConnectEndpoints(payload, session) {
     candidates.push(endpoint);
   };
 
-  pushCandidate(session && session.cdpUrl);
-
+  // 统一入口指向“最近激活的实例”，不一定是目标。知道目标自己的地址时只用它自己的，
+  // 连不上就报错，不能退回统一入口去操作别的实例。
   const debugPort = Number(session && session.debugPort);
   if (Number.isFinite(debugPort) && debugPort > 0) {
     pushCandidate(`http://127.0.0.1:${Math.round(debugPort)}`);
   }
 
-  pushCandidate(payload && payload.launchBaseUrl);
+  const unified = normalizeEndpointCandidate(payload && payload.launchBaseUrl);
+  const cdpUrl = normalizeEndpointCandidate(session && session.cdpUrl);
+  if (cdpUrl !== unified) {
+    pushCandidate(cdpUrl);
+  }
+  if (candidates.length === 0) {
+    pushCandidate(unified);
+  }
   return candidates;
 }
 

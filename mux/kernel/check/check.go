@@ -250,6 +250,10 @@ func (c *checker) checkTabs(s *session) (string, error) {
 	if _, err := call(c.ctx, s.wsURL, "Target.getTargets", nil); err != nil {
 		return page.WSURL, err
 	}
+	// 页面工具用它认标签页，会话重连后才能回到原来的那一个。
+	if _, err := call(c.ctx, page.WSURL, "Target.getTargetInfo", nil); err != nil {
+		return page.WSURL, err
+	}
 	_, err = call(c.ctx, s.wsURL, "Target.closeTarget", map[string]any{"targetId": created["targetId"]})
 	return page.WSURL, err
 }

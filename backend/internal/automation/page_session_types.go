@@ -6,6 +6,7 @@ import (
 	"io"
 	"os/exec"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -38,12 +39,16 @@ const (
 type PageCommand struct {
 	Action string         `json:"action"`
 	Args   map[string]any `json:"args,omitempty"`
+	// Client 由 RunPageCommands 按请求填写。
+	Client string `json:"client,omitempty"`
 }
 
 // PageCommandRequest 描述一次页面指令调用。
 type PageCommandRequest struct {
 	// ProfileID 决定复用哪个常驻会话。
 	ProfileID string
+	// Client 是发起调用的客户端，每个客户端有自己的当前标签页；为空时共用一个。
+	Client string
 	// Selector 传给 Node 侧的 launch，用于首次建立会话时定位实例。
 	Selector map[string]any
 	Commands []PageCommand
@@ -53,7 +58,7 @@ type PageCommandRequest struct {
 	LaunchAuthValue  string
 	ArtifactDir      string
 
-	// Timeout 是单条指令的等待上限，同时透传给 Node 侧作为默认超时。
+	// Timeout 是单条指令的等待上限，随指令发给 Node 侧，每次调用各算各的。
 	Timeout time.Duration
 	// IdleTimeout 覆盖默认的空闲回收时间，<=0 时用 defaultPageSessionIdle。
 	IdleTimeout time.Duration
@@ -75,6 +80,14 @@ type PageStepResult struct {
 	OK     bool           `json:"ok"`
 	Result map[string]any `json:"result,omitempty"`
 	Error  string         `json:"error,omitempty"`
+
+	position pagePosition
+}
+
+// pagePosition 是执行后的位置，会话重建时要交还给 Node 侧。
+type pagePosition struct {
+	Tab     string `json:"tab,omitempty"`     // 这个客户端的当前标签页
+	NextRef int64  `json:"nextRef,omitempty"` // 下一个元素编号
 }
 
 // sessionProcess 抽象常驻进程的读写与终止。
@@ -113,10 +126,14 @@ type pageSession struct {
 	reader    *bufio.Reader
 	session   map[string]any
 
-	mu       sync.Mutex // 串行化一问一答；NDJSON 管道不支持并发
-	nextID   int64
-	lastUsed time.Time
-	closed   bool
+	mu     sync.Mutex // 串行化一问一答；NDJSON 管道不支持并发
+	nextID int64
+
+	// 以下不用等 mu 就能看：mu 在指令执行期间一直占着，等它的人如果还握着会话表的锁，
+	// 别的实例也会跟着一起等。
+	lastUsed atomic.Int64 // UnixNano
+	pending  atomic.Int32 // 正在执行和排队的调用数
+	closed   atomic.Bool
 }
 
 // sessionEnvelope 是 Node 侧回写的一行。
@@ -130,6 +147,7 @@ type sessionEnvelope struct {
 	Reason  string         `json:"reason,omitempty"`
 	Session map[string]any `json:"session,omitempty"`
 	Page    map[string]any `json:"page,omitempty"`
+	pagePosition
 }
 
 // pageSessionPayload 是启动常驻会话时写给 Node 的 payload。
@@ -141,16 +159,18 @@ type pageSessionPayload struct {
 	LaunchAuthHeader string         `json:"launchAuthHeader,omitempty"`
 	LaunchAuthValue  string         `json:"launchAuthValue,omitempty"`
 	ArtifactDir      string         `json:"artifactDir,omitempty"`
-	DefaultTimeoutMs int64          `json:"defaultTimeoutMs,omitempty"`
 	ConnectTimeoutMs int64          `json:"connectTimeoutMs,omitempty"`
+	pageHandover
 }
 
-func marshalCommand(id int64, cmd PageCommand) ([]byte, error) {
+func marshalCommand(id int64, cmd PageCommand, timeout time.Duration) ([]byte, error) {
 	payload := struct {
-		ID     int64          `json:"id"`
-		Action string         `json:"action"`
-		Args   map[string]any `json:"args,omitempty"`
-	}{ID: id, Action: cmd.Action, Args: cmd.Args}
+		ID        int64          `json:"id"`
+		Action    string         `json:"action"`
+		Args      map[string]any `json:"args,omitempty"`
+		Client    string         `json:"client,omitempty"`
+		TimeoutMs int64          `json:"timeoutMs"`
+	}{ID: id, Action: cmd.Action, Args: cmd.Args, Client: cmd.Client, TimeoutMs: timeout.Milliseconds()}
 
 	data, err := json.Marshal(payload)
 	if err != nil {

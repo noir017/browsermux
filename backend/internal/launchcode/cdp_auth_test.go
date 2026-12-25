@@ -67,7 +67,7 @@ func TestCDPProxyWithoutActiveAuthIsUnchanged(t *testing.T) {
 		apiKey  string
 	}{
 		{"auth disabled", false, testAPIKey},
-		{"auth enabled without key configured", true, ""},
+		{"auth disabled without key configured", false, ""},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
