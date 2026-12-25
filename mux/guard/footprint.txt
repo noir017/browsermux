@@ -5,9 +5,10 @@
 1 backend/app_backup_entry.go
 2 backend/app_backup_export_path.go
 3 backend/app_backup_extension_repair.go
-3 backend/app_backup_import_flow.go
+7 backend/app_backup_import_flow.go
 1 backend/app_backup_import_tracker.go
 7 backend/app_backup_import_transaction.go
+2 backend/app_backup_runtime.go
 1 backend/app_backup_scheduler.go
 3 backend/app_browser_config_api.go
 2 backend/app_browser_fingerprint_check.go
@@ -81,10 +82,11 @@
 1 backend/internal/logger/logger_api.go
 10 backend/internal/snapshot/archive.go
 6 backend/internal/tray/tray.go
-10 frontend/src/App.tsx
+12 frontend/src/App.tsx
 2 frontend/src/config/links.ts
 44 frontend/src/config/profile.config.ts
 4 frontend/src/config/projectBase.config.ts
+4 frontend/src/modules/backup/components/BackupHistoryTable.tsx
 2 frontend/src/modules/backup/components/ScheduledBackupModal.tsx
 3 frontend/src/modules/browser/api/instances.ts
 2 frontend/src/modules/browser/api/profiles.ts

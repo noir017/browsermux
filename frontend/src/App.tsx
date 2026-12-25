@@ -8,6 +8,7 @@ import { AppRoutes } from "./routes/AppRoutes";
 import { lazyNamed } from "./routes/lazyNamed";
 import { DataDirModal } from "./mux/dataDir/DataDirModal";
 import { NotesModal } from "./mux/notes/NotesModal";
+import { AskModal } from "./mux/notes/AskModal";
 import { DatabaseReplacedModal } from "./mux/database/DatabaseReplacedModal";
 import { useNotificationStore } from "./store/notificationStore";
 import { useBackupStore } from "./store/backupStore";
@@ -394,6 +395,7 @@ function App() {
         <DatabaseReplacedModal />
         <DataDirModal />
         <NotesModal />
+        <AskModal />
         <Suspense fallback={null}>
           {quickLaunchOpen ? (
             <QuickLaunchModal

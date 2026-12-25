@@ -15,9 +15,13 @@ func (a *App) backupImportFromPathLocked(zipPath string) (map[string]interface{}
 		return nil, err
 	}
 	defer os.RemoveAll(extractRoot)
+	if ok, err := a.muxConfirmImportClose(); err != nil || !ok {
+		return a.muxImportCancelled(err)
+	}
 	if err := a.backupStopRuntimeForMaintenance(); err != nil {
 		return nil, fmt.Errorf("停止运行时失败，已中止备份导入: %w", err)
 	}
+	defer a.muxRecoverNative()
 	runtimeStopped := true
 	defer func() {
 		if runtimeStopped {

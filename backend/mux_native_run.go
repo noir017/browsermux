@@ -84,6 +84,10 @@ func (a *App) muxAdoptNative(setting NativeProfile, item native.Browser, run nat
 		if port, err = nextAvailablePort(); err != nil {
 			log.Warn("分配调试端口失败，本机浏览器暂时不能控制", logger.F("profile_id", setting.ProfileId), logger.F("error", err.Error()))
 		} else {
+			// 导入备份后重新认回来时，原来的端口还开着。
+			if old, ok := a.mux.nativeScopes.LoadAndDelete(run.PID); ok {
+				old.(*native.Scope).Close()
+			}
 			a.mux.nativeScopes.Store(run.PID, openNativeScope(setting.ProfileId, item, launch, port, run.User))
 			for deadline := time.Now().Add(nativeScopeRecoverWait); !ready && time.Now().Before(deadline); time.Sleep(50 * time.Millisecond) {
 				ready = probeBrowserDebugPort(port, browserDebugProbeTimeout) == nil

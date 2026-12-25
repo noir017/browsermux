@@ -10,6 +10,8 @@ import {logger} from '../models';
 import {launchcode} from '../models';
 import {time} from '../models';
 
+export function AnswerQuestion(arg1:string,arg2:boolean):Promise<void>;
+
 export function ApplyAppUpdate(arg1:string,arg2:string):Promise<void>;
 
 export function ApplyPendingAppUpdate():Promise<void>;

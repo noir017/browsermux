@@ -26,6 +26,9 @@ type muxState struct {
 
 	// movingData 表示正在搬迁实例数据，这时不能启动实例。由 browserMgr.Mutex 保护。
 	movingData bool
+
+	// questions 是等界面回答的提问，按编号存 chan bool。
+	questions sync.Map
 }
 
 func (s *muxState) publishEvent(name string, data []any) {

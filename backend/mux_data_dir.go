@@ -262,13 +262,28 @@ func (a *App) muxCheckStartAllowed() error {
 // muxRequireStopped 确认实例都没有运行，不指定时检查所有实例。原生实例用的是浏览器原来的目录，不受影响。
 // 调用时要持有 browserMgr.Mutex。
 func (a *App) muxRequireStopped(profileIDs ...string) error {
+	names := []string{}
+	for _, profile := range a.muxRunningProfiles(func(id string) bool {
+		return (len(profileIDs) == 0 || slices.Contains(profileIDs, id)) && !a.muxIsNative(id)
+	}) {
+		names = append(names, profile.ProfileName)
+	}
+	if len(names) == 0 {
+		return nil
+	}
+	return fmt.Errorf("有实例正在运行，请先停止再改目录：%s", strings.Join(names, "、"))
+}
+
+// muxRunningProfiles 返回正在运行的实例，按名称排序，包括程序重启后还没有认回来的。只查询一次进程。
+// 调用时要持有 browserMgr.Mutex。
+func (a *App) muxRunningProfiles(include func(id string) bool) []*BrowserProfile {
 	processes, err := muxListBrowserProcesses()
 	if err != nil {
 		logger.New("Browser").Warn("查找还开着的浏览器失败", logger.F("error", err.Error()))
 	}
-	running := []string{}
+	running := []*BrowserProfile{}
 	for id, profile := range a.browserMgr.Profiles {
-		if profile == nil || len(profileIDs) > 0 && !slices.Contains(profileIDs, id) {
+		if profile == nil {
 			continue
 		}
 		cmd, dir := a.browserMgr.BrowserProcesses[id], a.browserMgr.ResolveUserDataDir(profile)
@@ -277,15 +292,12 @@ func (a *App) muxRequireStopped(profileIDs ...string) error {
 			slices.ContainsFunc(processes, func(process browserUserDataProcess) bool {
 				return muxUsesUserDataDir(process.CommandLine, dir)
 			})
-		if live && !a.muxIsNative(id) {
-			running = append(running, profile.ProfileName)
+		if live && include(id) {
+			running = append(running, profile)
 		}
 	}
-	if len(running) == 0 {
-		return nil
-	}
-	slices.Sort(running)
-	return fmt.Errorf("有实例正在运行，请先停止再改目录：%s", strings.Join(running, "、"))
+	slices.SortFunc(running, func(a, b *BrowserProfile) int { return strings.Compare(a.ProfileName, b.ProfileName) })
+	return running
 }
 
 // muxSwitchDataRoot 改根目录，并把 pins 里的实例改成完整路径。任何一步失败都还原。
