@@ -88,6 +88,10 @@ func (m *Manager) ApplyDefaults(profile *Profile) (bool, string, error) {
 		)
 	}
 
+	if proxyNotice == "" && boundInPool {
+		proxyNotice = profile.ProxyBindError // 节点已不在订阅里
+	}
+
 	if strings.TrimSpace(profile.ProxyId) == "" {
 		if proxy, ok := m.resolvePoolProxyByConfig(profile.ProxyConfig); ok {
 			if BindProfileToProxy(profile, proxy, true) {

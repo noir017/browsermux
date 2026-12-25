@@ -98,6 +98,9 @@ func (a *App) resolveBrowserStartProxy(input browserStartInput, profile *Browser
 	)
 	proxyURL, bridgeRef, releaseBridge, err := a.acquireBrowserProxyBridge(profileID, profile.ProfileName, resolvedProxyID, resolvedProxyConfig, proxies, connectorType)
 	if err != nil {
+		if !usingTemporaryProxy && profile.ProxyBindError != "" {
+			err = fmt.Errorf("%w（%s）", err, profile.ProxyBindError)
+		}
 		profile.LastError = err.Error()
 	}
 	return proxyURL, bridgeRef, releaseBridge, err

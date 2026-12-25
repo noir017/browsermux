@@ -90,9 +90,9 @@ func BindProfileToProxy(profile *Profile, proxy Proxy, syncProxyConfig bool) boo
 		profile.ProxyBindName = proxyName
 		changed = true
 	}
-	// 重新绑定成功后清理失效错误态，避免前端一直显示"代理已失效"。
-	if profile.ProxyBindError != "" {
-		profile.ProxyBindError = ""
+	// 重新绑定成功后清理失效错误态，避免前端一直显示"代理已失效"；节点已不在订阅里的保留标记。
+	if notice := MissingProxyNotice(proxy); profile.ProxyBindError != notice {
+		profile.ProxyBindError = notice
 		changed = true
 	}
 	if changed {

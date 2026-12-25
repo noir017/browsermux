@@ -94,11 +94,11 @@ func (a *App) healProfileProxyBindings() int {
 	if !ok {
 		return 0
 	}
-	proxyIDs := make(map[string]struct{}, len(pool))
+	proxyIDs := make(map[string]string, len(pool)) // 值是节点异常的说明，正常为空
 	for _, row := range pool {
 		id := strings.ToLower(strings.TrimSpace(row.ProxyId))
 		if id != "" {
-			proxyIDs[id] = struct{}{}
+			proxyIDs[id] = browser.MissingProxyNotice(row)
 		}
 	}
 
@@ -136,9 +136,9 @@ func (a *App) healProfileProxyBindings() int {
 		if currentID == "__direct__" || currentID == "__local__" {
 			continue
 		}
-		if _, exists := proxyIDs[strings.ToLower(currentID)]; exists {
-			if profile.ProxyBindError != "" {
-				profile.ProxyBindError = ""
+		if notice, exists := proxyIDs[strings.ToLower(currentID)]; exists {
+			if profile.ProxyBindError != notice {
+				profile.ProxyBindError = notice
 				profile.UpdatedAt = nowRFC3339()
 				changedCount++
 			}

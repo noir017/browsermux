@@ -272,7 +272,7 @@ func (a *App) muxStartNative(input browserStartInput, profile *BrowserProfile, s
 	case <-time.After(muxNativeSettle):
 	}
 	a.markProfileLastLaunchArgsLocked(profile, args)
-	a.markProfileRunningLocked(profile.ProfileId, profile, cmd, cmd.Process.Pid, 0, false, "")
+	a.markProfileRunningLocked(profile.ProfileId, profile, cmd, cmd.Process.Pid, 0, false, profile.ProxyBindError)
 	a.setBrowserProcessMonitorLocked(profile.ProfileId, monitor)
 	a.bindProfileProxyBridge(profile.ProfileId, bridge)
 	logger.New("Browser").Info("打开本机浏览器", logger.F("profile_id", profile.ProfileId), logger.F("browser", item.ID), logger.F("pid", cmd.Process.Pid), logger.F("proxy", launch.ProxyServer))
