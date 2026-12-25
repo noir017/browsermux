@@ -77,7 +77,8 @@ type RuntimeSession struct {
 	Ready bool
 	// LaunchCode 是本次解析到的快捷启动码。
 	LaunchCode string
-	// CDPURL 是统一 CDP 入口地址，Ready 为 false 时为空。
+	// CDPURL 是 CDP 入口地址，Ready 为 false 时为空。
+	// 指定实例打开的会话是该实例自己的入口，ActiveRuntimeSession 返回统一入口。
 	CDPURL string
 }
 
@@ -225,7 +226,7 @@ func (s *LaunchServer) OpenRuntimeSession(selector LaunchSelector, params Launch
 
 	session := &RuntimeSession{Profile: profile, Ready: ready, LaunchCode: profile.LaunchCode}
 	if ready {
-		session.CDPURL = s.CDPURL()
+		session.CDPURL = s.profileCDPURL(profile)
 	}
 	return session, nil
 }

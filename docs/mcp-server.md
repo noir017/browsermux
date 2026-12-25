@@ -130,7 +130,7 @@ mcp:
 | --- | --- |
 | `ant_instance_start` | 启动实例，不等待调试端口就绪 |
 | `ant_instance_stop` | 停止实例，会关闭真实浏览器进程 |
-| `ant_runtime_session` | 启动并等待 CDP 就绪，返回 `cdpUrl` |
+| `ant_runtime_session` | 启动并等待 CDP 就绪，返回该实例自己的入口 `cdpUrl`（`/cdp/<实例ID>`） |
 | `ant_runtime_status` | 查询运行态，不触发启动 |
 | `ant_runtime_active` | 查询当前挂在统一 CDP 入口上的实例 |
 
@@ -244,8 +244,10 @@ e4 button "Sign in"
 4. 需要读数据时用 `ant_page_extract`，需要看版式时用 `ant_page_screenshot`
 5. 操作完调 `ant_page_release` 释放会话（不释放的话空闲一段时间后也会自动回收）
 
-注意统一 CDP 入口同一时刻只指向一个实例。切换目标前建议先用
-`ant_runtime_active` 确认当前挂的是哪个实例。
+指定了 `selector` 的调用只会操作这个实例，`ant_runtime_session` 返回的 `cdpUrl`
+也只通向它，不受其他客户端影响。省略 `selector` 时用的是统一 CDP 入口上的实例，
+它随最近一次激活而变，切换目标前先用 `ant_runtime_active` 确认；原生模式的实例
+不会挂到统一入口上，必须指定。
 
 ### 页面会话模型
 

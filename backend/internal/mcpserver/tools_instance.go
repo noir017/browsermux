@@ -359,7 +359,7 @@ type runtimeSessionInput struct {
 
 type runtimeSessionOutput struct {
 	Ready   bool         `json:"ready" jsonschema:"为 true 时才可以使用 cdpUrl 接管浏览器"`
-	CDPURL  string       `json:"cdpUrl,omitempty" jsonschema:"统一 CDP 入口地址，交给浏览器自动化工具使用"`
+	CDPURL  string       `json:"cdpUrl,omitempty" jsonschema:"该实例自己的 CDP 入口地址，交给浏览器自动化工具使用"`
 	Runtime RuntimeState `json:"runtime"`
 	Hint    string       `json:"hint,omitempty" jsonschema:"未就绪时的后续建议"`
 }
@@ -411,9 +411,9 @@ func registerRuntimeTools(srv *mcp.Server, p InstanceProvider) {
 
 	mcp.AddTool(srv, &mcp.Tool{
 		Name: "ant_runtime_session",
-		Description: "启动实例并等待其可被 CDP 接管，返回统一 CDP 入口地址。" +
+		Description: "启动实例并等待其可被 CDP 接管，返回该实例自己的 CDP 入口地址。" +
 			"这是把浏览器交给自动化工具前的推荐入口。等待超时不算失败，会返回 ready=false，可稍后重试。" +
-			"注意同一时刻只有一个实例挂在统一入口上。",
+			"省略 selector 的页面工具作用于统一入口上的实例，统一入口同一时刻只挂一个实例，原生模式的实例不会挂上去。",
 		Annotations: mutating("接管实例会话"),
 	}, func(_ context.Context, _ *mcp.CallToolRequest, in runtimeSessionInput) (*mcp.CallToolResult, runtimeSessionOutput, error) {
 		session, err := p.OpenRuntimeSession(

@@ -23,6 +23,7 @@
 2 backend/instance_window_marker.go
 2 backend/instance_window_marker_windows.go
 281 backend/internal/automation/assets/runner.cjs
+13 backend/internal/automation/assets/runner_shared.cjs
 24 backend/internal/automation/runner_asset.go
 19 backend/internal/automation/runtime_types.go
 9 backend/internal/automation/task_runner_exec.go
@@ -43,10 +44,11 @@
 7 backend/internal/database/schema_reconcile.go
 32 backend/internal/database/sqlite.go
 52 backend/internal/launchcode/auth.go
-15 backend/internal/launchcode/runtime_session_api.go
+18 backend/internal/launchcode/runtime_session_api.go
 6 backend/internal/launchcode/server.go
 8 backend/internal/launchcode/server_http.go
 5 backend/internal/launchcode/server_http_utils.go
+4 backend/internal/launchcode/server_launch.go
 4 backend/internal/tray/tray.go
 2 frontend/src/config/links.ts
 44 frontend/src/config/profile.config.ts
@@ -61,9 +63,10 @@
 5 frontend/src/modules/browser/pages/coreManagement.types.ts
 2 frontend/src/modules/browser/pages/coreManagement/CoreEditModal.tsx
 4 frontend/src/modules/browser/pages/launchApiDocs/LaunchDocsFlowPage.tsx
-12 frontend/src/modules/browser/pages/launchApiDocs/contentApi.ts
-45 frontend/src/modules/browser/pages/launchApiDocs/contentIntro.ts
-40 frontend/src/modules/browser/pages/launchApiDocs/structuredApiDocs.runtimeEndpoints.ts
+14 frontend/src/modules/browser/pages/launchApiDocs/contentApi.ts
+47 frontend/src/modules/browser/pages/launchApiDocs/contentIntro.ts
+4 frontend/src/modules/browser/pages/launchApiDocs/structuredApiDocs.profileEndpoints.ts
+42 frontend/src/modules/browser/pages/launchApiDocs/structuredApiDocs.runtimeEndpoints.ts
 1 frontend/src/modules/browser/pages/launchApiDocs/structuredApiDocs.types.ts
 4 frontend/src/modules/browser/types.ts
 36 frontend/src/modules/settings/SettingsPage.tsx

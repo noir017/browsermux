@@ -105,7 +105,7 @@ curl -X POST http://127.0.0.1:19876/api/launch \\
   "profileId": "550e8400-e29b-41d4-a716-446655440000",
   "launchCode": "BUYER_001",
   "debugReady": true,
-  "cdpUrl": "http://127.0.0.1:19876"
+  "cdpUrl": "http://127.0.0.1:19876/cdp/550e8400-e29b-41d4-a716-446655440000"
 }
 \`\`\`
 
