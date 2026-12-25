@@ -13,13 +13,15 @@ func (a *App) BrowserProfileBatchSetTags(profileIds []string, tags []string, rep
 	a.browserMgr.Mutex.Lock()
 	defer a.browserMgr.Mutex.Unlock()
 
+	edit := a.browserMgr.BeginEdit()
 	for _, profileID := range profileIds {
 		profile, exists := a.browserMgr.Profiles[profileID]
 		if !exists {
 			continue
 		}
+		profile = edit.Draft(profile)
 		if replace {
-			profile.Tags = tags
+			profile.Tags = append([]string{}, tags...)
 		} else {
 			existing := make(map[string]struct{})
 			for _, tag := range profile.Tags {
@@ -33,12 +35,10 @@ func (a *App) BrowserProfileBatchSetTags(profileIds []string, tags []string, rep
 			}
 		}
 		profile.UpdatedAt = time.Now().Format(time.RFC3339)
-		if a.browserMgr.ProfileDAO != nil {
-			if err := a.browserMgr.ProfileDAO.Upsert(profile); err != nil {
-				log.Error("批量设置标签失败", logger.F("profile_id", profileID), logger.F("error", err))
-				return err
-			}
-		}
+	}
+	if err := edit.Commit(); err != nil {
+		log.Error("批量设置标签失败", logger.F("error", err))
+		return err
 	}
 	return nil
 }
@@ -54,11 +54,13 @@ func (a *App) BrowserProfileBatchRemoveTags(profileIds []string, tags []string) 
 		removeSet[tag] = struct{}{}
 	}
 
+	edit := a.browserMgr.BeginEdit()
 	for _, profileID := range profileIds {
 		profile, exists := a.browserMgr.Profiles[profileID]
 		if !exists {
 			continue
 		}
+		profile = edit.Draft(profile)
 		filtered := profile.Tags[:0]
 		for _, tag := range profile.Tags {
 			if _, ok := removeSet[tag]; !ok {
@@ -67,12 +69,10 @@ func (a *App) BrowserProfileBatchRemoveTags(profileIds []string, tags []string) 
 		}
 		profile.Tags = filtered
 		profile.UpdatedAt = time.Now().Format(time.RFC3339)
-		if a.browserMgr.ProfileDAO != nil {
-			if err := a.browserMgr.ProfileDAO.Upsert(profile); err != nil {
-				log.Error("批量移除标签失败", logger.F("profile_id", profileID), logger.F("error", err))
-				return err
-			}
-		}
+	}
+	if err := edit.Commit(); err != nil {
+		log.Error("批量移除标签失败", logger.F("error", err))
+		return err
 	}
 	return nil
 }
@@ -90,7 +90,8 @@ func (a *App) BrowserRenameTag(oldName string, newName string) error {
 	defer a.browserMgr.Mutex.Unlock()
 
 	changedCount := 0
-	for profileID, profile := range a.browserMgr.Profiles {
+	edit := a.browserMgr.BeginEdit()
+	for _, profile := range a.browserMgr.Profiles {
 		tagChanged := false
 		var newTags []string
 		for _, tag := range profile.Tags {
@@ -112,22 +113,16 @@ func (a *App) BrowserRenameTag(oldName string, newName string) error {
 				}
 			}
 
+			profile = edit.Draft(profile)
 			profile.Tags = uniqueTags
 			profile.UpdatedAt = time.Now().Format(time.RFC3339)
-			if a.browserMgr.ProfileDAO != nil {
-				if err := a.browserMgr.ProfileDAO.Upsert(profile); err != nil {
-					log.Error("重命名标签保存失败", logger.F("profile_id", profileID), logger.F("error", err))
-					return err
-				}
-			}
 			changedCount++
 		}
 	}
 
-	if changedCount > 0 && a.browserMgr.ProfileDAO == nil {
-		if err := a.browserMgr.SaveProfiles(); err != nil {
-			return err
-		}
+	if err := edit.Commit(); err != nil {
+		log.Error("重命名标签保存失败", logger.F("error", err))
+		return err
 	}
 
 	if changedCount > 0 {
