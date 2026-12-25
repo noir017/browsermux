@@ -4,6 +4,7 @@
 3 backend/app_browser_fingerprint_matrix.go
 2 backend/app_browser_fingerprint_page.go
 3 backend/app_browser_fingerprint_registry.go
+6 backend/app_extension_api.go
 5 backend/app_instance_launch_args.go
 6 backend/app_instance_process_control.go
 13 backend/app_instance_start.go
@@ -49,6 +50,8 @@
 9 backend/internal/launchcode/server_http.go
 5 backend/internal/launchcode/server_http_utils.go
 4 backend/internal/launchcode/server_launch.go
+1 backend/internal/launchcode/server_logs.go
+1 backend/internal/logger/logger_api.go
 4 backend/internal/tray/tray.go
 2 frontend/src/config/links.ts
 44 frontend/src/config/profile.config.ts
