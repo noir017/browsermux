@@ -63,6 +63,7 @@ docs/*
 !docs/mcp-server.md
 !docs/kernels.md
 !docs/native-browser.md
+!docs/proxy-connector-stacks.md
 !docs/web-ui.md
 # Release notes: one file per version, used by publish-all workflow
 !docs/changelogs/
