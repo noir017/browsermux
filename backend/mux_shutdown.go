@@ -1,6 +1,7 @@
 package backend
 
 import (
+	"fmt"
 	"os"
 	"os/exec"
 	goruntime "runtime"
@@ -29,6 +30,7 @@ const (
 	// 正在退出；Chromium 只有第一个信号是正常退出，再收到一个会立即结束。
 	muxShutdownNoPortWait = 2 * time.Second
 	muxShutdownPoll       = 50 * time.Millisecond
+	muxBrowserExitWait    = 15 * time.Second
 )
 
 type muxOpenBrowser struct {
@@ -165,4 +167,16 @@ func muxMainBrowserPID(userDataDir string) int {
 		}
 	}
 	return 0
+}
+
+// muxWaitBrowserExit 等浏览器完全退出。停止实例时只等到调试端口关闭，这时浏览器还在写数据库，
+// 马上打包用户数据会遇到文件消失，或者打进去写了一半的内容。
+func (a *App) muxWaitBrowserExit(profile *BrowserProfile) error {
+	userDataDir := a.browserMgr.ResolveUserDataDir(profile)
+	for deadline := time.Now().Add(muxBrowserExitWait); muxMainBrowserPID(userDataDir) > 0; time.Sleep(100 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			return fmt.Errorf("浏览器还没有完全退出，请稍后再试")
+		}
+	}
+	return nil
 }
