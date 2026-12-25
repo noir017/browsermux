@@ -1166,6 +1166,7 @@ export namespace backend {
 	}
 	export class ProfilePackageExportOptions {
 	    portableSessionPassword?: string;
+	    includeProxyCredentials?: boolean;
 	
 	    static createFrom(source: any = {}) {
 	        return new ProfilePackageExportOptions(source);
@@ -1174,6 +1175,7 @@ export namespace backend {
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.portableSessionPassword = source["portableSessionPassword"];
+	        this.includeProxyCredentials = source["includeProxyCredentials"];
 	    }
 	}
 	export class ProfilePackageExportResult {

@@ -3,11 +3,13 @@ package backend
 import (
 	"net"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
 	"ant-chrome/backend/internal/browser"
+	"ant-chrome/backend/internal/proxy"
 	"ant-chrome/mux/proxytest"
 )
 
@@ -36,13 +38,21 @@ func newRealProxyEnv(t *testing.T) *realProxyEnv {
 			time.Sleep(100 * time.Millisecond)
 		}
 	})
-	app := newVirtualGroupHealthTestApp(t)
+	app := newPackageProxyApp(t)
 	app.appRoot = root
 	app.config.Browser.DefaultStartURLs = []string{}
 	app.config.Browser.UserDataRoot = root
+	app.config.Browser.DefaultLaunchArgs = append([]string{"--disable-sync", "--no-first-run"}, strings.Fields(os.Getenv("BROWSERMUX_REAL_KERNEL_ARGS"))...)
 	app.browserMgr.AppRoot = root
 	app.browserMgr.CoreDAO = &browserCoreDAOStub{list: []browser.Core{{CoreId: "k", CoreName: id, CorePath: dir, CoreBackend: id, IsDefault: true}}}
 	return &realProxyEnv{App: app, t: t, origin: proxytest.NewOriginOn(t, lanAddress(t))}
+}
+
+// useXray 让带账号的代理能启动。
+func (env *realProxyEnv) useXray() {
+	env.config.Browser.XrayBinaryPath = proxytest.Kernel(env.t, "xray")
+	env.xrayMgr = proxy.NewXrayManager(env.config, env.appRoot)
+	env.t.Cleanup(env.xrayMgr.StopAll)
 }
 
 func lanAddress(t *testing.T) string {
@@ -63,7 +73,7 @@ func lanAddress(t *testing.T) string {
 func (env *realProxyEnv) profile(name, proxyConfig string) *BrowserProfile {
 	profile := &BrowserProfile{
 		ProfileId: name, ProfileName: name, CoreId: "k", UserDataDir: name, ProxyMode: browser.ProxyModeLocal, ProxyConfig: proxyConfig,
-		LaunchArgs:      append([]string{"--disable-sync", "--no-first-run"}, strings.Fields(os.Getenv("BROWSERMUX_REAL_KERNEL_ARGS"))...),
+		LaunchArgs:      append([]string{}, env.config.Browser.DefaultLaunchArgs...),
 		FingerprintArgs: []string{"--lang=en-US"},
 	}
 	env.browserMgr.Profiles[name] = profile
@@ -141,5 +151,43 @@ func TestRealProxyLaunchArgsCannotBypass(t *testing.T) {
 	env.start(dead)
 	if env.visit(dead) {
 		t.Error("代理不可用时直连到了网站")
+	}
+}
+
+// 勾选“带上代理账号”后，换一台电脑导入能直接用，而且走的是原来的代理。
+func TestRealPackageWithProxyCredentials(t *testing.T) {
+	source, target := newRealProxyEnv(t), newRealProxyEnv(t)
+	source.useXray()
+	target.useXray()
+	upstream := proxytest.NewUpstream(t)
+	node := browser.Proxy{ProxyId: "node", ProxyName: "香港 01", ProxyConfig: upstream.URL()}
+	if err := source.browserMgr.ProxyDAO.ReplaceAll([]browser.Proxy{node}); err != nil {
+		t.Fatal(err)
+	}
+	profile := source.profile("exported", "")
+	profile.ProxyMode = browser.ProxyModeFixed
+	browser.BindProfileToProxy(profile, node, true)
+
+	path := filepath.Join(t.TempDir(), "p.zip")
+	if _, sessions, err := source.writeProfilePackageWithPortableSessions(path, []browser.Profile{*profile}, "right-password", true); err != nil || sessions != 1 {
+		t.Fatalf("导出失败: %d 个登录态, %v", sessions, err)
+	}
+	if found := packageContains(t, path, proxytest.Password, proxytest.User); len(found) > 0 {
+		t.Fatalf("实例包里有明文账号: %q", found)
+	}
+	result, err := target.importProfilePackageFromPathWithModeAndPortableSession(path, "new", true, nil, "right-password")
+	if err != nil {
+		t.Fatal(err)
+	}
+	imported := target.browserMgr.Profiles[result.ProfileMappings["exported"]]
+	target.start(imported)
+	defer target.stop(imported)
+	before := upstream.Conns()
+	if !target.visit(imported) || upstream.Conns() == before {
+		t.Fatalf("导入后应当经原来的代理打开网页\n启动参数: %q\n导入结果: %v", imported.LastLaunchArgs, result.Warnings)
+	}
+	upstream.Close()
+	if target.visit(imported) {
+		t.Fatal("代理不可用时直连到了网站")
 	}
 }

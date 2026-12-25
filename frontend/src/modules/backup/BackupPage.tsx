@@ -603,6 +603,7 @@ export function BackupPage() {
       <ProfilePackagePasswordModal
         open={portableSessionPasswordMode !== null}
         mode={portableSessionPasswordMode || 'export'}
+        proxyCredentials="always"
         busy={profileImportBusy}
         error={portableSessionPasswordError}
         onClose={closePortableSessionPasswordModal}

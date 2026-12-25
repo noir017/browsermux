@@ -68,7 +68,7 @@ func (a *App) backupExportProfilePackageToPath(savePath string, profileIDs []str
 	if len(portableSessionPasswords) > 0 {
 		portableSessionPassword = portableSessionPasswords[0]
 	}
-	fileCount, portableSessionProfileCount, err := a.writeProfilePackageWithPortableSessions(savePath, profiles, portableSessionPassword)
+	fileCount, portableSessionProfileCount, err := a.writeProfilePackageWithPortableSessions(savePath, profiles, portableSessionPassword, true)
 	if err != nil {
 		a.backupEmitExportProgress(`error`, 100, fmt.Sprintf(`实例备份失败: %v`, err))
 		return nil, err
