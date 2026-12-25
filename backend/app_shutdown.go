@@ -130,16 +130,7 @@ func (a *App) stopTrackedBrowserProcesses() {
 		return
 	}
 
-	a.browserMgr.Mutex.Lock()
-	cmds := make([]*exec.Cmd, 0, len(a.browserMgr.BrowserProcesses))
-	for _, cmd := range a.browserMgr.BrowserProcesses {
-		cmds = append(cmds, cmd)
-	}
-	a.browserMgr.Mutex.Unlock()
-
-	for _, cmd := range cmds {
-		_ = a.stopProcessCmd(cmd)
-	}
+	a.muxCloseAllBrowsers()
 
 	a.browserMgr.Mutex.Lock()
 	defer a.browserMgr.Mutex.Unlock()

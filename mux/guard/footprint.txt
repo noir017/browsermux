@@ -15,6 +15,7 @@
 14 backend/app_profile_package_database.go
 4 backend/app_proxy_virtual_group_failover.go
 1 backend/app_runtime_events.go
+11 backend/app_shutdown.go
 8 backend/app_startup.go
 8 backend/app_update.go
 8 backend/app_utils.go
