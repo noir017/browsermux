@@ -34,6 +34,14 @@ func (a *App) resolveDynamicBrowserStartProxy(profileID string, profile *Browser
 		candidates, allDegraded = a.selectVirtualDynamicBrowserProxyCandidates(proxies, virtualGroup, maxTestAge, memberStates)
 	}
 	log := logger.New("Browser")
+	retestNote := ""
+	if len(candidates) == 0 && !allDegraded {
+		var retestGroup *browser.ProxyVirtualGroup
+		if isVirtualGroup {
+			retestGroup = &virtualGroup
+		}
+		candidates, retestNote = a.retestDynamicProxies(proxies, groupName, retestGroup)
+	}
 	if len(candidates) == 0 {
 		if allDegraded {
 			startErr := fmt.Errorf("实例启动失败：虚拟分组「%s」的成员全部处于降级状态，已拒绝启动。请先恢复至少一个节点，或在该分组执行「立即巡检」/「清除降级」后重试", groupName)
@@ -44,7 +52,7 @@ func (a *App) resolveDynamicBrowserStartProxy(profileID string, profile *Browser
 		if groupName != "" {
 			groupLabel = fmt.Sprintf("分组「%s」", groupName)
 		}
-		startErr := fmt.Errorf("实例启动失败：动态代理没有可用节点（%s）。请先对代理池节点测速，并确保至少一个节点在 %d 分钟内测速成功。", groupLabel, int(maxTestAge.Minutes()))
+		startErr := fmt.Errorf("实例启动失败：动态代理没有可用节点（%s）。%s请先对代理池节点测速，并确保至少一个节点在 %d 分钟内测速成功。", groupLabel, retestNote, int(maxTestAge.Minutes()))
 		profile.LastError = startErr.Error()
 		return "", profileProxyBridgeRef{}, false, startErr
 	}
