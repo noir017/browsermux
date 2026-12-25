@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"ant-chrome/backend/internal/config"
@@ -166,6 +167,49 @@ func DetectCoreBackend(dir string) string {
 		}
 	}
 	return kernel.GenericChromium
+}
+
+// FindAnyCoreExecutable 在还不知道类型时查找浏览器程序，所有内核的程序名都试一遍。
+func FindAnyCoreExecutable(dir string) (string, string, bool) {
+	if path, candidate, ok := FindCoreExecutable(dir); ok {
+		return path, candidate, true
+	}
+	for _, spec := range kernel.Default().List() {
+		if path, candidate, ok := spec.FindExecutable(dir); ok {
+			return path, candidate, true
+		}
+	}
+	return "", "", false
+}
+
+// AllCoreExecutableCandidates 返回所有内核的程序名，用来说明为什么没找到。
+func AllCoreExecutableCandidates() []string {
+	names := append([]string{}, CoreExecutableCandidates()...)
+	for _, spec := range kernel.Default().List() {
+		for _, name := range spec.Candidates() {
+			if !slices.Contains(names, name) {
+				names = append(names, name)
+			}
+		}
+	}
+	return names
+}
+
+// muxValidateDownloaded 校验刚解压的内核。重新下载时按已登记的类型校验，新下载时按里面的程序识别类型：
+// 解压用的是临时目录，不能按目录名猜。
+func (m *Manager) muxValidateDownloaded(coreId string, dir string) error {
+	backend := ""
+	if core, ok := m.GetCore(coreId); ok {
+		backend = core.CoreBackend
+	} else if _, _, ok := FindAnyCoreExecutable(dir); ok {
+		backend = DetectCoreBackend(dir)
+	} else {
+		return fmt.Errorf("解压后未找到当前平台可用的浏览器可执行文件（当前平台 %s，候选：%s），请检查压缩包内容！", CoreExecutablePlatform(), strings.Join(AllCoreExecutableCandidates(), ", "))
+	}
+	if result := m.ValidateCorePathForBackend(dir, backend); !result.Valid {
+		return fmt.Errorf("下载的内核不能用：%s", result.Message)
+	}
+	return nil
 }
 
 // MuxDetectedCore 给自动扫描到的内核补上类型和名称。

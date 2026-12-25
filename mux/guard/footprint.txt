@@ -1,5 +1,6 @@
 3 backend/app.go
 3 backend/app_backup_data_merge_mapping_sql.go
+8 backend/app_browser_config_api.go
 2 backend/app_browser_fingerprint_check.go
 3 backend/app_browser_fingerprint_matrix.go
 2 backend/app_browser_fingerprint_page.go
@@ -33,6 +34,7 @@
 3 backend/internal/browser/core_info.go
 6 backend/internal/browser/core_lookup.go
 42 backend/internal/browser/core_store.go
+5 backend/internal/browser/download_core_task.go
 8 backend/internal/browser/profile_create.go
 4 backend/internal/browser/profile_defaults.go
 7 backend/internal/browser/profile_store.go
