@@ -26,8 +26,11 @@ for _ in $(seq 120); do
 done
 
 curl -fs -c "$work/cookie" -H 'Content-Type: application/json' -d "{\"password\":\"$BROWSERMUX_WEB_PASSWORD\"}" "$base/__mux/login" >/dev/null || fail "登录"
-curl -fs -b "$work/cookie" "$base/" | grep -q '__mux/bridge.js' || fail "首页没有注入脚本"
-curl -fs -b "$work/cookie" "$base/__mux/bridge.js" | grep -q '"BrowserProfileList"' || fail "没有后端函数"
+# 先取完再查找。写成 curl | grep -q 时，grep 找到就退出，curl 还没写完会报错，偶尔误判为失败。
+body="$(curl -fsS -b "$work/cookie" "$base/")" || fail "打开首页"
+grep -q '__mux/bridge.js' <<<"$body" || fail "首页没有注入脚本"
+body="$(curl -fsS -b "$work/cookie" "$base/__mux/bridge.js")" || fail "读取注入脚本"
+grep -q '"BrowserProfileList"' <<<"$body" || fail "没有后端函数"
 
 # 函数调用要求先建立页面连接。
 SMOKE_BASE="$base" SMOKE_COOKIE="$(awk '/browsermux_session/ {print $7}' "$work/cookie")" node -e '
