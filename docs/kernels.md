@@ -53,7 +53,7 @@ go run ./mux/cmd/kernelcheck -kernel clearcote -dir <内核目录>
 | `aliases` | 其他写法 |
 | `executable` | 必填，按系统列出程序名，可以带子路径 |
 | `detect.dirName` | 目录名符合这个正则时自动识别为该内核 |
-| `version` | `dirName`：从目录名取版本，正则的第一个分组是版本号；`manifest`：读 `manifest.json` 或 `<版本>.manifest`；`command`：运行 `--version`（Windows 上不使用） |
+| `version` | `dirName`：从目录名取版本，正则的第一个分组是版本号；`manifest`：读 `manifest.json` 或 `<版本>.manifest`；`command`：运行 `--version`（Windows 上不使用）。都取不到时，用程序旁边以版本号命名的目录 |
 | `env` | 允许设置的环境变量前缀，例如 `["THORIUM_"]` |
 | `fingerprint.mode` | `rules`：按 `args` 处理；`none`：不能改指纹 |
 | `fingerprint.seed` | 自动生成种子的范围，例如 `{"min": 10000, "max": 99999}` |

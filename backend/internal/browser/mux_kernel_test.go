@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	goruntime "runtime"
 	"strings"
 	"testing"
 
@@ -71,6 +72,55 @@ func TestGetChromeVersionFollowsKernelOfPath(t *testing.T) {
 	info := manager.GetCoresExtendedInfo()
 	if len(info) != 2 || info[0].ChromeVersion != "146.0.7680.177.5" || info[1].ChromeVersion != "144.0.7559.132" {
 		t.Errorf("内核列表信息不对: %+v", info)
+	}
+}
+
+// fingerprint-chromium 官方的 Linux 包里没有 manifest.json，读不出版本就会按旧版处理指纹参数。
+func TestVersionWithoutManifest(t *testing.T) {
+	manager, root := newKernelTestManager(t,
+		Core{CoreId: "fp", CoreName: "FP", CorePath: "chrome/fingerprint-chromium-142.0.7444.175"},
+		Core{CoreId: "installed", CoreName: "Chrome", CorePath: "chrome/Application"},
+		Core{CoreId: "generic", CoreName: "Chrome", CorePath: "chrome/Application2", CoreBackend: kernel.GenericChromium},
+		Core{CoreId: "both", CoreName: "FP", CorePath: "chrome/both"},
+		Core{CoreId: "none", CoreName: "FP", CorePath: "chrome/none"},
+	)
+	want := map[string]string{"chrome/none": ""}
+	exe := filepath.FromSlash(CoreExecutableCandidates()[0])
+	put := func(dir, content string) {
+		t.Helper()
+		path := filepath.Join(root, "chrome", dir, exe)
+		putExecutable(t, path)
+		if err := os.WriteFile(path, []byte(content), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	script := "#!/bin/sh\necho 'Chromium 150.0.7871.186 built on Debian'\n"
+	// 重新下载会沿用原来的目录名，所以不能拿目录名当版本号。
+	put("fingerprint-chromium-142.0.7444.175", script)
+	if goruntime.GOOS != "windows" {
+		want["chrome/fingerprint-chromium-142.0.7444.175"] = "150.0.7871.186"
+	}
+	// 安装到系统里的 Chrome 把版本号放在程序旁边的子目录名里，升级后旧目录可能还在。
+	for _, dir := range []string{"Application", "Application2"} {
+		put(dir, "x")
+		for _, name := range []string{"99.0.1.2", "143.0.7499.40", "143.0.7499.40-backup", "Dictionaries"} {
+			if err := os.MkdirAll(filepath.Join(root, "chrome", dir, filepath.Dir(exe), name), 0o755); err != nil {
+				t.Fatal(err)
+			}
+		}
+		want["chrome/"+dir] = "143.0.7499.40"
+	}
+	// 有 manifest.json 时和以前一样以它为准。
+	put("both", script)
+	if err := os.WriteFile(filepath.Join(root, "chrome", "both", "manifest.json"), []byte(`{"version":"144.0.7559.132"}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	want["chrome/both"] = "144.0.7559.132"
+	put("none", "x")
+	for path, version := range want {
+		if got := manager.GetChromeVersion(path); got != version {
+			t.Errorf("GetChromeVersion(%q) = %q，应为 %q", path, got, version)
+		}
 	}
 }
 

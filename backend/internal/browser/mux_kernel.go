@@ -58,10 +58,19 @@ func (m *Manager) muxCoreVersion(corePath string) (version string, handled bool)
 		return "", false
 	}
 	spec, handled, err := m.kernelByPath(corePath)
-	if err != nil || !handled {
-		return "", handled
+	if err != nil {
+		return "", true
 	}
-	return spec.DetectVersion(m.ResolveRelativePath(corePath)), true
+	dir := m.ResolveRelativePath(corePath)
+	if handled {
+		return spec.DetectVersion(dir), true
+	}
+	// 上游只读 manifest.json，而 fingerprint-chromium 官方的 Linux 包里没有它，读不出版本就会按旧版处理指纹参数。
+	spec, _ = kernel.Default().Get(kernel.FingerprintChromium)
+	return spec.DetectVersionWith(dir, func() string {
+		exe, _, _ := FindCoreExecutable(dir)
+		return exe
+	}), true
 }
 
 func (m *Manager) muxResolveExecutable(core Core) (exePath string, handled bool, err error) {

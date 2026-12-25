@@ -25,5 +25,6 @@
 - 修复：用接口或 MCP 创建实例时不写标签，实例编辑页会白屏。
 - 修复：走代理时 WebRTC 仍会直连，暴露真实 IP。涉及自己加的内核、类型选错的原版 Chrome，以及从 Cloak 换到通用 Chromium 的实例。现在不管哪种内核，走代理都会带上「只走代理」的 WebRTC 策略；实例里自己写了 `--webrtc-ip-handling-policy` 的不变。
 - 修复：原版 Chrome、Chromium 被当成 fingerprint-chromium 或 Cloak，指纹没改却显示正常。新加的内核认不出时按「通用 Chromium」处理；以前存错类型的照常启动、参数不变，内核管理、实例编辑页和启动后的提醒会写明没有改指纹，内核管理里可以一键改类型。
+- 修复：fingerprint-chromium 官方 Linux 包读不出版本，旧写法的指纹参数没有转换，在 144 以上全部失效。Windows 上直接填已安装的 Chrome 目录，也能读出版本。
 - 描述文件缺失的内核会明确报错，不再当成 fingerprint-chromium 启动。
 - CDP：新增按实例的入口 `/cdp/<实例名或ID>/`；开启 API 鉴权后，CDP 转发也校验 key。
