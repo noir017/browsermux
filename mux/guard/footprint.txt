@@ -10,6 +10,7 @@
 1 backend/app_instance_start_prepare.go
 4 backend/app_instance_start_silent.go
 5 backend/app_launch_server_settings.go
+14 backend/app_profile_package_database.go
 1 backend/app_runtime_events.go
 8 backend/app_startup.go
 8 backend/app_update.go

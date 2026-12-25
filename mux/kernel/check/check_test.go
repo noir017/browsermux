@@ -22,6 +22,8 @@ func TestRunReportsCapabilities(t *testing.T) {
 	if goruntime.GOOS == "windows" {
 		t.Skip("假内核用 shell 脚本启动")
 	}
+	// 其他包的测试也会同时检测内核，用单独的临时目录才能准确判断有没有清理。
+	t.Setenv("TMPDIR", t.TempDir())
 	dir := t.TempDir()
 	logPath := kerneltest.Install(t, dir, "chrome", false)
 	spec, _ := kernel.NewRegistry().Get("chromium")

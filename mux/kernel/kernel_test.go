@@ -202,6 +202,20 @@ func TestDetectByDirectoryName(t *testing.T) {
 	}
 }
 
+// 旧版单内核结构把程序直接放在 chrome 目录下，旁边再放一个 Cloak 时不能把整个目录认成 Cloak。
+func TestDetectIgnoresNestedKernelBesideProgram(t *testing.T) {
+	root := t.TempDir()
+	candidate := filepath.FromSlash(mustGet(t, "cloak").Candidates()[0])
+	writeExecutable(t, filepath.Join(root, "chromium-146.0.7680.177.5", candidate), "x")
+	if spec, ok := NewRegistry().Detect(root); !ok || spec.ID != "cloak" {
+		t.Fatal("只有子目录时应当认出 Cloak")
+	}
+	writeExecutable(t, filepath.Join(root, candidate), "x")
+	if spec, ok := NewRegistry().Detect(root); ok {
+		t.Fatalf("目录里已有程序，不应按子目录认成 %s", spec.ID)
+	}
+}
+
 func TestVersionSources(t *testing.T) {
 	spec := mustGet(t, "clearcote")
 	named := filepath.Join(t.TempDir(), "clearcote-151.0.7922.108-linux-arm64")

@@ -19,5 +19,7 @@
 - 修复：使用 Cloak 时，实例编辑页的「内核能力表」显示未识别，并套用 fingerprint-chromium 的结论。
 - 修复：只装了 Cloak 时，下载插件按写死的 140 版本请求，而不是内核的真实版本。
 - 修复：导入压缩包形式的内核后，类型总是 fingerprint-chromium。
+- 修复：单实例包导出再导入后，内核类型会变成 fingerprint-chromium。实例包现在带上类型，但不带环境变量，避免泄露授权密钥。
+- 修复：浏览器程序直接放在 `chrome/`，旁边又有 `chromium-<版本>` 目录时，会被误认成 Cloak。
 - 描述文件缺失的内核会明确报错，不再当成 fingerprint-chromium 启动。
 - CDP：新增按实例的入口 `/cdp/<实例名或ID>/`；开启 API 鉴权后，CDP 转发也校验 key。

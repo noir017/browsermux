@@ -179,19 +179,34 @@ func (r *Registry) List() []*Spec {
 }
 
 // Detect 根据目录名推断内核类型，认不出时返回 false，由调用方按默认内核处理。
+// 目录自己的名字认不出时再看子目录名，例如 Cloak 的缓存目录里是 chromium-<版本>。
 func (r *Registry) Detect(dir string) (*Spec, bool) {
 	dir = strings.TrimSpace(dir)
 	if dir == "" {
 		return nil, false
 	}
-	names := append([]string{filepath.Base(filepath.Clean(dir))}, childDirNames(dir)...)
 	specs := r.List()
-	for _, name := range names {
+	match := func(name string) (*Spec, bool) {
 		for _, spec := range specs {
 			if spec.Detect.dirName != nil && spec.Detect.dirName.MatchString(name) {
 				return spec, true
 			}
 		}
+		return nil, false
+	}
+	if spec, ok := match(filepath.Base(filepath.Clean(dir))); ok {
+		return spec, true
+	}
+	for _, name := range childDirNames(dir) {
+		spec, ok := match(name)
+		if !ok {
+			continue
+		}
+		// 程序就在这一层时，子目录只是恰好放在里面的另一个内核，不能代表它。
+		if _, _, direct := findShallow(dir, spec.Candidates()); direct {
+			continue
+		}
+		return spec, true
 	}
 	return nil, false
 }

@@ -1,6 +1,7 @@
 package backend
 
 import (
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -13,6 +14,7 @@ import (
 
 	"ant-chrome/backend/internal/browser"
 	"ant-chrome/backend/internal/config"
+	"ant-chrome/backend/internal/database"
 	"ant-chrome/mux/kernel"
 	"ant-chrome/mux/kernel/kerneltest"
 )
@@ -215,5 +217,92 @@ func TestNewCoreIsCheckedOnce(t *testing.T) {
 	app.backgroundTasks.Wait()
 	if len(kerneltest.Launches(t, logPath)) != launches {
 		t.Error("同一版本不应重复检测")
+	}
+}
+
+func newKernelTestDB(t *testing.T, name string, cores ...browser.Core) (*database.DB, string) {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), name)
+	db, err := database.NewDB(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	if err := db.Migrate(); err != nil {
+		t.Fatal(err)
+	}
+	for _, core := range cores {
+		if err := browser.NewSQLiteCoreDAO(db.GetConn()).Upsert(core); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return db, path
+}
+
+var licensedCore = browser.Core{
+	CoreId: "cloak", CoreName: "Cloak", CorePath: "chrome/cloak", CoreBackend: "cloak", CoreEnv: []string{"CLOAKBROWSER_LICENSE_KEY=secret"},
+}
+
+func onlyCore(t *testing.T, db *database.DB) browser.Core {
+	t.Helper()
+	cores, err := browser.NewSQLiteCoreDAO(db.GetConn()).List()
+	if err != nil || len(cores) != 1 {
+		t.Fatalf("内核列表: %+v, %v", cores, err)
+	}
+	return cores[0]
+}
+
+func TestBackupMergeKeepsKernelType(t *testing.T) {
+	merge := func(source *database.DB, sourcePath string) browser.Core {
+		t.Helper()
+		if err := source.Close(); err != nil {
+			t.Fatal(err)
+		}
+		app := NewApp(t.TempDir())
+		app.db, _ = newKernelTestDB(t, "target.db")
+		if _, err := app.backupMergeDatabaseFromSource(sourcePath, nil, &backupMergeStats{}); err != nil {
+			t.Fatal(err)
+		}
+		return onlyCore(t, app.db)
+	}
+	if core := merge(newKernelTestDB(t, "new.db", licensedCore)); core.CoreBackend != "cloak" || !slices.Equal(core.CoreEnv, licensedCore.CoreEnv) {
+		t.Errorf("内核类型和环境变量应当随备份恢复: %+v", core)
+	}
+
+	old, oldPath := newKernelTestDB(t, "old.db", licensedCore)
+	for _, column := range []string{"core_backend", "core_env"} {
+		if _, err := old.GetConn().Exec("ALTER TABLE browser_cores DROP COLUMN " + column); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if core := merge(old, oldPath); core.CoreBackend != kernel.FingerprintChromium || core.CoreEnv != nil {
+		t.Errorf("旧备份没有这两列，应当按默认内核恢复: %+v", core)
+	}
+}
+
+func TestProfilePackageKeepsKernelTypeWithoutSecrets(t *testing.T) {
+	source, _ := newKernelTestDB(t, "source.db", licensedCore)
+	cores, _, err := queryProfilePackageCores(source.GetConn(), []string{licensedCore.CoreId})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if data, _ := json.Marshal(cores); strings.Contains(string(data), "secret") {
+		t.Fatalf("实例包不能带上授权密钥: %s", data)
+	}
+
+	target, _ := newKernelTestDB(t, "target.db")
+	tx, err := target.GetConn().Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback()
+	if _, err := NewApp(t.TempDir()).restoreProfilePackageCores(tx, cores, &[]string{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	if core := onlyCore(t, target); core.CoreBackend != "cloak" || core.CoreEnv != nil {
+		t.Errorf("导入实例包后的内核: %+v", core)
 	}
 }
