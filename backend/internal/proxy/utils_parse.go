@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"net"
-	"net/url"
 	"strconv"
 	"strings"
 
@@ -18,7 +17,7 @@ func proxyEndpoint(src string) (string, error) {
 	l := strings.ToLower(src)
 
 	if strings.HasPrefix(l, "socks5://") || strings.HasPrefix(l, "http://") || strings.HasPrefix(l, "https://") {
-		parsed, err := url.Parse(src)
+		parsed, err := ParseProxyURL(src)
 		if err != nil {
 			return "", err
 		}

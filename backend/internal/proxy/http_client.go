@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"net/http"
-	"net/url"
 	"strings"
 	"time"
 
@@ -229,7 +228,7 @@ func buildProxyHTTPClientContext(
 	l := strings.ToLower(strings.TrimSpace(src))
 	if resolution.Kernel == ProxyKernelNative || l == "" || l == "direct://" {
 		if strings.HasPrefix(l, "socks5://") {
-			u, err := url.Parse(src)
+			u, err := ParseProxyURL(src)
 			if err != nil {
 				return nil, fmt.Errorf("SOCKS5 地址解析失败: %w", err)
 			}
@@ -249,7 +248,7 @@ func buildProxyHTTPClientContext(
 			return &http.Client{Transport: &http.Transport{DialContext: contextDialer.DialContext}, Timeout: timeout}, nil
 		}
 		if strings.HasPrefix(l, "http://") || strings.HasPrefix(l, "https://") {
-			proxyURL, err := url.Parse(src)
+			proxyURL, err := ParseProxyURL(src)
 			if err != nil {
 				return nil, fmt.Errorf("代理地址解析失败: %w", err)
 			}
@@ -313,7 +312,7 @@ func buildProxyHTTPClientContext(
 }
 
 func buildHTTPProxyClient(proxyAddr string, timeout time.Duration) (*http.Client, error) {
-	proxyURL, err := url.Parse(proxyAddr)
+	proxyURL, err := ParseProxyURL(proxyAddr)
 	if err != nil {
 		return nil, fmt.Errorf("HTTP 代理地址解析失败: %w", err)
 	}

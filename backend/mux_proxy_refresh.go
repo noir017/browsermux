@@ -8,6 +8,7 @@ import (
 
 	"ant-chrome/backend/internal/browser"
 	"ant-chrome/backend/internal/logger"
+	"ant-chrome/backend/internal/proxy"
 )
 
 // 这些字段决定连到哪个节点。很多订阅所有节点共用同一个域名和端口，只看地址分不出来。
@@ -71,6 +72,14 @@ func matchRenamedProxyNodes(oldRows []int, oldConfig func(int) string, fresh []i
 		}
 	}
 	return matched
+}
+
+// sourceLogID 是写进日志的订阅标识。没有 ID 的订阅用地址代替，地址里通常有令牌，只记主机名。
+func sourceLogID(id string) string {
+	if strings.Contains(id, "://") {
+		return proxy.SubscriptionHost(id)
+	}
+	return id
 }
 
 func findProxySourceMeta(pool []BrowserProxy, key string) (proxySourceMeta, bool) {

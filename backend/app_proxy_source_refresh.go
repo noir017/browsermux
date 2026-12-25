@@ -753,7 +753,7 @@ func (a *App) BrowserProxyUpdateSourceConfig(sourceId string, autoRefresh bool, 
 		return fmt.Errorf("保存订阅源配置失败: %w", err)
 	}
 	logger.New("ProxySource").Info("订阅源配置已更新",
-		logger.F("source_id", sourceId),
+		logger.F("source_id", sourceLogID(sourceId)),
 		logger.F("auto_refresh", autoRefresh),
 		logger.F("interval_m", intervalM),
 		logger.F("fetch_proxy_id", fetchProxyId),
@@ -834,7 +834,7 @@ func (a *App) refreshProxySourceWithMeta(meta proxySourceMeta, fetchProxyID stri
 	})
 	logger.New("ProxySource").Info("订阅源刷新完成",
 		logger.F("source_id", meta.SourceID),
-		logger.F("source_url", meta.SourceURL),
+		logger.F("source_host", proxy.SubscriptionHost(meta.SourceURL)),
 		logger.F("fetch_proxy_id", fetchProxyID),
 		logger.F("fetched", plan.result.Fetched),
 		logger.F("name_matched", plan.result.NameMatched),

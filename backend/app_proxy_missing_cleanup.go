@@ -69,7 +69,7 @@ func (a *App) BrowserProxyCleanupMissing(sourceId string, dryRun bool) (ProxyMis
 	}
 	result.Deleted = result.Deletable
 	logger.New("ProxySource").Info("订阅异常节点已清理",
-		logger.F("source_id", sourceId),
+		logger.F("source_id", sourceLogID(sourceId)),
 		logger.F("scanned", result.Scanned),
 		logger.F("deleted", result.Deleted),
 		logger.F("skipped", len(result.Skipped)),

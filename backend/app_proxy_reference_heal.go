@@ -224,7 +224,7 @@ func (a *App) healFetchProxyReferences(pool []BrowserProxy) (int, bool) {
 		pool[index].SourceLastRefreshError = "拉取代理已删除，已回退直连拉取；如订阅无法访问请重新选择拉取代理"
 		clearedCount++
 		logger.New("ProxySource").Info("订阅拉取代理已失效，回退直连",
-			logger.F("source", sourceKey),
+			logger.F("source", sourceLogID(sourceKey)),
 			logger.F("fetch_proxy_id", fetchID),
 		)
 	}
