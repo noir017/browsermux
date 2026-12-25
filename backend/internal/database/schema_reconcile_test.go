@@ -256,23 +256,20 @@ func TestBackupToProducesReadableSnapshot(t *testing.T) {
 	}
 }
 
-// 场景六：备份轮换——超过保留份数后删旧留新。
+// 场景六：备份轮换——同一种备份超过保留份数后删旧留新。
 func TestPruneBackupsKeepsRecentOnly(t *testing.T) {
 	dir := t.TempDir()
 	backupDir := filepath.Join(dir, "db-backups")
 
+	prefix := "app-pre-migrate"
 	for i := 0; i < reconcileBackupKeep+2; i++ {
-		prefix := "app-pre-reconcile"
-		if i%2 == 0 {
-			prefix = "app-pre-migrate"
-		}
 		// 用可排序的固定后缀替代时间戳以保证确定性。
 		path := filepath.Join(backupDir, prefix+"-20000101-00000"+string(rune('0'+i))+".db")
 		if err := writeBackupFile(path); err != nil {
 			t.Fatalf("write backup %d failed: %v", i, err)
 		}
 	}
-	pruneBackups(backupDir)
+	pruneBackups(backupDir, "")
 	count := countBackupFiles(t, backupDir)
 	if count != reconcileBackupKeep {
 		t.Fatalf("备份份数 = %d, want %d", count, reconcileBackupKeep)

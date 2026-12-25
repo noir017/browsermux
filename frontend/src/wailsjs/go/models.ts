@@ -1057,6 +1057,22 @@ export namespace backend {
 	        this.partitionKey = source["partitionKey"];
 	    }
 	}
+	export class DatabaseReplacedNotice {
+	    path: string;
+	    current: string;
+	    replacedAt: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new DatabaseReplacedNotice(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.path = source["path"];
+	        this.current = source["current"];
+	        this.replacedAt = source["replacedAt"];
+	    }
+	}
 	export class NativeBrowserUser {
 	    dir: string;
 	    name: string;

@@ -6,6 +6,7 @@ import { MODAL_EXIT_DURATION_MS, ToastContainer, Modal, Button, Loading, toast }
 import { AlertCircle } from "lucide-react";
 import { AppRoutes } from "./routes/AppRoutes";
 import { lazyNamed } from "./routes/lazyNamed";
+import { DatabaseReplacedModal } from "./mux/database/DatabaseReplacedModal";
 import { useNotificationStore } from "./store/notificationStore";
 import { useBackupStore } from "./store/backupStore";
 import { installWailsOperationLogger } from "./utils/wailsOperationLogger";
@@ -384,6 +385,7 @@ function App() {
         </Layout>
         <ToastContainer />
         <CloseConfirmModal />
+        <DatabaseReplacedModal />
         <Suspense fallback={null}>
           {quickLaunchOpen ? (
             <QuickLaunchModal

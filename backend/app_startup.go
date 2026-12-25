@@ -52,7 +52,7 @@ func (a *App) startup(ctx context.Context) {
 	db, recovery, err := a.startupInitDatabase(cfg)
 	if err != nil {
 		log.Error("初始化数据库失败", logger.F("error", err))
-		runtime.LogFatal(ctx, fmt.Sprintf("初始化数据库失败: %v", err))
+		muxFatal(ctx, fmt.Sprintf("初始化数据库失败: %v", err))
 		return
 	}
 	a.db = db

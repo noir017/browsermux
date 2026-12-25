@@ -710,6 +710,10 @@ export function CreateGroup(arg1) {
   return window['go']['main']['App']['CreateGroup'](arg1);
 }
 
+export function DatabaseReplacedNotice() {
+  return window['go']['main']['App']['DatabaseReplacedNotice']();
+}
+
 export function DeleteBrowserProxyVirtualGroup(arg1) {
   return window['go']['main']['App']['DeleteBrowserProxyVirtualGroup'](arg1);
 }

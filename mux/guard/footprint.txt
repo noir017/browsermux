@@ -17,7 +17,7 @@
 4 backend/app_proxy_virtual_group_failover.go
 1 backend/app_runtime_events.go
 15 backend/app_snapshot_api.go
-8 backend/app_startup.go
+10 backend/app_startup.go
 8 backend/app_update.go
 8 backend/app_utils.go
 21 backend/automation_script_run_playwright.go
@@ -44,7 +44,8 @@
 12 backend/internal/browser/types.go
 10 backend/internal/config/config.go
 19 backend/internal/config/config_defaults.go
-7 backend/internal/database/schema_reconcile.go
+72 backend/internal/database/open_recovery.go
+34 backend/internal/database/schema_reconcile.go
 32 backend/internal/database/sqlite.go
 52 backend/internal/launchcode/auth.go
 3 backend/internal/launchcode/profile_api_helpers.go
@@ -54,6 +55,7 @@
 5 backend/internal/launchcode/server_http_utils.go
 10 backend/internal/snapshot/archive.go
 4 backend/internal/tray/tray.go
+2 frontend/src/App.tsx
 2 frontend/src/config/links.ts
 44 frontend/src/config/profile.config.ts
 4 frontend/src/config/projectBase.config.ts

@@ -364,6 +364,8 @@ export function ClearPendingAppUpdate():Promise<void>;
 
 export function CreateGroup(arg1:browser.GroupInput):Promise<browser.Group>;
 
+export function DatabaseReplacedNotice():Promise<backend.DatabaseReplacedNotice>;
+
 export function DeleteBrowserProxyVirtualGroup(arg1:string):Promise<void>;
 
 export function DeleteGroup(arg1:string):Promise<void>;
