@@ -73,6 +73,15 @@ func matchRenamedProxyNodes(oldRows []int, oldConfig func(int) string, fresh []i
 	return matched
 }
 
+func findProxySourceMeta(pool []BrowserProxy, key string) (proxySourceMeta, bool) {
+	for _, meta := range collectProxySourceMetas(pool) {
+		if proxySourceMetaKey(meta) == key {
+			return meta, true
+		}
+	}
+	return proxySourceMeta{}, false
+}
+
 type proxyBoundProfile struct{ name, proxyID string }
 
 // proxyBoundProfiles 列出固定绑定了代理的实例，按名称排序。

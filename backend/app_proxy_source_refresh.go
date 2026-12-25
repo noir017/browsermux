@@ -678,7 +678,7 @@ func (a *App) BrowserProxyRefreshSource(sourceId string, fetchProxyId string) (P
 	if meta == nil {
 		return ProxySourceRefreshResult{}, fmt.Errorf("订阅源不存在：%s", sourceId)
 	}
-	return a.refreshProxySourceWithMeta(pool, *meta, fetchProxyId)
+	return a.refreshProxySourceWithMeta(*meta, fetchProxyId)
 }
 
 // BrowserProxyUpdateSourceConfig 更新订阅源的自动更新开关/间隔/拉取代理。
@@ -705,6 +705,8 @@ func (a *App) BrowserProxyUpdateSourceConfig(sourceId string, autoRefresh bool, 
 
 	a.proxySourceRefreshMu.Lock()
 	defer a.proxySourceRefreshMu.Unlock()
+	a.mux.proxyPoolMu.Lock()
+	defer a.mux.proxyPoolMu.Unlock()
 
 	pool := a.getLatestProxies()
 	if fetchProxyId != "" {
@@ -746,7 +748,7 @@ func (a *App) BrowserProxyUpdateSourceConfig(sourceId string, autoRefresh bool, 
 	if changed == 0 {
 		return nil
 	}
-	if err := a.SaveBrowserProxies(pool); err != nil {
+	if err := a.saveBrowserProxiesLocked(pool); err != nil {
 		return fmt.Errorf("保存订阅源配置失败: %w", err)
 	}
 	logger.New("ProxySource").Info("订阅源配置已更新",
@@ -764,7 +766,7 @@ func rowConfigMatchesSourceId(row BrowserProxy, sourceId string) bool {
 	return trimmed != "" && strings.TrimSpace(row.SourceURL) == trimmed
 }
 
-func (a *App) refreshProxySourceWithMeta(pool []BrowserProxy, meta proxySourceMeta, fetchProxyID string) (ProxySourceRefreshResult, error) {
+func (a *App) refreshProxySourceWithMeta(meta proxySourceMeta, fetchProxyID string) (ProxySourceRefreshResult, error) {
 	// 手动刷新未指定代理时回退到导入时持久化的拉取代理；
 	// 订阅地址常被墙，直连拉取会让"导入可用、之后刷新永远失败"。
 	fetchProxyID = strings.TrimSpace(fetchProxyID)
@@ -783,7 +785,6 @@ func (a *App) refreshProxySourceWithMeta(pool []BrowserProxy, meta proxySourceMe
 		return ProxySourceRefreshResult{}, err
 	}
 	content, _ := fetched["content"].(string)
-	applyFetchedSubscriptionDNS(&meta, fetched)
 	payload, ok := parseClashPayload(content)
 	if !ok {
 		parseErr := fmt.Errorf("订阅内容不是有效的 Clash YAML")
@@ -797,10 +798,19 @@ func (a *App) refreshProxySourceWithMeta(pool []BrowserProxy, meta proxySourceMe
 		return ProxySourceRefreshResult{}, emptyErr
 	}
 
+	// 拉取要几秒，这期间代理池可能改过，所以现在才读取，并且一直锁到保存完。
+	a.mux.proxyPoolMu.Lock()
+	defer a.mux.proxyPoolMu.Unlock()
+	pool := a.getLatestProxies()
+	fetchedURL := meta.SourceURL
+	if meta, ok = findProxySourceMeta(pool, proxySourceMetaKey(meta)); !ok || meta.SourceURL != fetchedURL {
+		return ProxySourceRefreshResult{}, fmt.Errorf("订阅在刷新期间已经删除或改了地址，这次结果没有保存")
+	}
+	applyFetchedSubscriptionDNS(&meta, fetched)
 	boundProfiles := a.proxyBoundProfiles()
 	meta.BoundProxyIDs = a.proxyBoundIDs(boundProfiles)
 	plan := buildRefreshedProxyPool(pool, meta, nodes, a.proxySourceIgnoredNames(meta.SourceID), generateUUID, time.Now())
-	if err := a.SaveBrowserProxies(plan.merged); err != nil {
+	if err := a.saveBrowserProxiesLocked(plan.merged); err != nil {
 		return plan.result, err
 	}
 	// 需求②：把本次刷新的对齐明细落盘（每源保留最近 3 条）。
@@ -865,6 +875,8 @@ func (a *App) markProxySourceRefreshFailed(meta proxySourceMeta, refreshErr erro
 		return
 	}
 	metaKey := proxySourceMetaKey(meta)
+	a.mux.proxyPoolMu.Lock()
+	defer a.mux.proxyPoolMu.Unlock()
 	pool := a.getLatestProxies()
 	changed := false
 	for index, row := range pool {
@@ -881,7 +893,7 @@ func (a *App) markProxySourceRefreshFailed(meta proxySourceMeta, refreshErr erro
 	if !changed {
 		return
 	}
-	if err := a.SaveBrowserProxies(pool); err != nil {
+	if err := a.saveBrowserProxiesLocked(pool); err != nil {
 		logger.New("ProxySource").Warn("订阅刷新失败记录写入失败",
 			logger.F("source_id", meta.SourceID),
 			logger.F("error", err.Error()),

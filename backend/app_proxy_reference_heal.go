@@ -61,12 +61,14 @@ func (a *App) ReconcileProxyReferences() ProxyReferenceHealReport {
 	report.ProfileBindingsCleared = a.healProfileProxyBindings()
 	// 拉取代理自愈只修改传入的池；由本入口负责持久化。
 	// SaveBrowserProxies 内已包含同样的自愈，这里只在启动/重载路径需要通过总入口触发。
+	a.mux.proxyPoolMu.Lock()
 	if pool, ok := a.loadProxyPoolForHeal(); ok {
 		report.FetchProxiesCleared, _ = a.healFetchProxyReferences(pool)
 		if report.FetchProxiesCleared > 0 {
 			_ = a.saveProxiesWithoutHeal(pool)
 		}
 	}
+	a.mux.proxyPoolMu.Unlock()
 	report.ProfileGroupsCleared = a.healProfileGroupRefs()
 
 	if report.ProfileBindingsCleared > 0 || report.FetchProxiesCleared > 0 || report.ProfileGroupsCleared > 0 {

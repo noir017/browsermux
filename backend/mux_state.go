@@ -22,6 +22,9 @@ type muxState struct {
 	webListen string
 
 	network probeNetwork
+
+	// proxyPoolMu 保护代理池的“读取 → 修改 → 整表保存”。拿着它时不能做网络请求。
+	proxyPoolMu sync.Mutex
 }
 
 func (s *muxState) publishEvent(name string, data []any) {

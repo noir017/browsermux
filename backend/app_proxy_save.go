@@ -10,6 +10,12 @@ import (
 )
 
 func (a *App) SaveBrowserProxies(proxies []BrowserProxy) error {
+	a.mux.proxyPoolMu.Lock()
+	defer a.mux.proxyPoolMu.Unlock()
+	return a.saveBrowserProxiesLocked(proxies)
+}
+
+func (a *App) saveBrowserProxiesLocked(proxies []BrowserProxy) error {
 	log := logger.New("Browser")
 	if err := a.checkChainProxyPorts(proxies); err != nil {
 		return err
