@@ -39,7 +39,7 @@
 6 backend/internal/browser/profile_update.go
 12 backend/internal/browser/types.go
 10 backend/internal/config/config.go
-19 backend/internal/config/config_defaults.go
+21 backend/internal/config/config_defaults.go
 7 backend/internal/database/schema_reconcile.go
 32 backend/internal/database/sqlite.go
 52 backend/internal/launchcode/auth.go

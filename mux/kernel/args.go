@@ -2,6 +2,7 @@ package kernel
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 )
 
@@ -66,9 +67,21 @@ func (r ArgRule) apply(arg string) string {
 	}
 }
 
+// fixLegacyValues 换掉以前存进配置、但没有内核认识的取值。macOS 的默认平台曾经写成 mac，内核会忽略它，露出本机的真实平台。
+func fixLegacyValues(args []string) []string {
+	for index, arg := range args {
+		if ArgKey(arg) == "--fingerprint-platform" && strings.EqualFold(argValue(arg), "mac") {
+			args = slices.Clone(args)
+			args[index] = "--fingerprint-platform=macos"
+		}
+	}
+	return args
+}
+
 // AdaptArgs 把通用启动参数转换成本内核的写法。对已经转换过的参数再执行一次结果不变。
 // 不是 --xxx 形式的内容（例如启动网址）保持不动。
 func (s *Spec) AdaptArgs(args []string) []string {
+	args = fixLegacyValues(args)
 	if s.Upstream() {
 		return args
 	}

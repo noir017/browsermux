@@ -450,6 +450,32 @@ func TestCloakConvertsTimezoneAndGPU(t *testing.T) {
 	}
 }
 
+// 以前 macOS 上的默认值写成 mac，没有一种内核认识，会露出本机的真实平台。旧值存在实例和配置里，启动时换掉。
+func TestLegacyMacPlatformValue(t *testing.T) {
+	for _, id := range []string{FingerprintChromium, "cloak", "clearcote"} {
+		spec := mustGet(t, id)
+		input := []string{"--fingerprint-platform=mac", "--fingerprint-brand=mac"}
+		launch, err := spec.PrepareLaunch("/k/chrome", input, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if want := []string{"--fingerprint-platform=macos", "--fingerprint-brand=mac"}; !reflect.DeepEqual(launch.Args, want) {
+			t.Errorf("%s：%q，应为 %q", id, launch.Args, want)
+		}
+		if input[0] != "--fingerprint-platform=mac" {
+			t.Error("不能改动传入的参数，它可能就是已保存的配置")
+		}
+		for _, arg := range []string{"--fingerprint-platform=macos", "--fingerprint-platform=windows", "--fingerprint-platform"} {
+			if got := spec.AdaptArgs([]string{arg}); !reflect.DeepEqual(got, []string{arg}) {
+				t.Errorf("%s：%s 变成了 %q", id, arg, got)
+			}
+		}
+	}
+	if plan := mustGet(t, "cloak").PlanFingerprint([]string{"--fingerprint=7", "--fingerprint-platform=Mac"}, "146.0.1", 1, true); !slices.Contains(plan.Args, "--fingerprint-platform=macos") {
+		t.Errorf("能力表里的启动参数应当和实际一致: %q", plan.Args)
+	}
+}
+
 func TestAdaptArgsKeepsExplicitNativeArg(t *testing.T) {
 	spec := mustGet(t, "clearcote")
 	got := spec.AdaptArgs([]string{"--fingerprint-touch-points=5", "--fingerprint-max-touch-points=10"})
