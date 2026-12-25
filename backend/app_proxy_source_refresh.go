@@ -957,6 +957,9 @@ func (a *App) appendSourceAlignRecord(sourceId string, record config.SourceAlign
 	if a == nil || a.config == nil {
 		return
 	}
+	// 改 map 和保存必须在同一个写锁里，原因同 BrowserProxySetSourceIgnoredNames。
+	unlock := config.LockConfigWrite()
+	defer unlock()
 	if a.config.Browser.AlignRecords == nil {
 		a.config.Browser.AlignRecords = map[string][]config.SourceAlignRecord{}
 	}
@@ -965,7 +968,7 @@ func (a *App) appendSourceAlignRecord(sourceId string, record config.SourceAlign
 		records = records[:maxSourceAlignRecords]
 	}
 	a.config.Browser.AlignRecords[sourceId] = records
-	if err := a.config.Save(a.resolveAppPath("config.yaml")); err != nil {
+	if err := a.config.SaveLocked(a.resolveAppPath("config.yaml")); err != nil {
 		logger.New("ProxySource").Warn("对齐记录写入失败", logger.F("error", err.Error()))
 	}
 }
@@ -976,9 +979,7 @@ func (a *App) BrowserProxyAlignRecords(sourceId string) []config.SourceAlignReco
 	if a == nil || a.config == nil || sourceId == "" {
 		return []config.SourceAlignRecord{}
 	}
-	records := a.config.Browser.AlignRecords[sourceId]
-	if records == nil {
-		return []config.SourceAlignRecord{}
-	}
-	return records
+	unlock := config.LockConfigWrite()
+	defer unlock()
+	return append([]config.SourceAlignRecord{}, a.config.Browser.AlignRecords[sourceId]...)
 }
