@@ -28,6 +28,9 @@ func writeWithCopy(path string, data []byte) error {
 	return fsutil.ReplaceFile(path, data, mode)
 }
 
+// CopyPath 返回副本的位置。
+func CopyPath(path string) string { return path + copySuffix }
+
 // checkComplete 找出能读但不完整的文件。写到一半的 YAML 往往仍然合法，只是少了后面的设置，会被悄悄补成默认值。
 //
 // 只有内容是副本的开头、又断在一行中间时才算写了一半。断在行尾的分不出来，可能是用户自己删掉了后面几段。

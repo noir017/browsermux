@@ -154,6 +154,14 @@ func (m *Manager) moveBlocked(profile *Profile, to string, profiles []*Profile) 
 	return ""
 }
 
+// AllProfiles 返回所有实例，包括回收站里的，按 ID 排序。
+func (m *Manager) AllProfiles() ([]*Profile, error) {
+	m.InitData()
+	m.Mutex.Lock()
+	defer m.Mutex.Unlock()
+	return m.allProfiles()
+}
+
 // allProfiles 返回所有实例，包括回收站里的，按 ID 排序。
 func (m *Manager) allProfiles() ([]*Profile, error) {
 	profiles := make([]*Profile, 0, len(m.Profiles))

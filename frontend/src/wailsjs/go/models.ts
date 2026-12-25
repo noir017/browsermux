@@ -2106,6 +2106,7 @@ export namespace backup {
 	    createdAt: string;
 	    app: ManifestAppInfo;
 	    entries: ManifestEntry[];
+	    profileDirs?: Record<string, string>;
 	
 	    static createFrom(source: any = {}) {
 	        return new Manifest(source);
@@ -2118,6 +2119,7 @@ export namespace backup {
 	        this.createdAt = source["createdAt"];
 	        this.app = this.convertValues(source["app"], ManifestAppInfo);
 	        this.entries = this.convertValues(source["entries"], ManifestEntry);
+	        this.profileDirs = source["profileDirs"];
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
@@ -2173,6 +2175,8 @@ export namespace backup {
 	    manifestVersion: number;
 	    appRoot: string;
 	    entries: ScopeEntry[];
+	    profileDirs?: Record<string, string>;
+	    notes?: string[];
 	
 	    static createFrom(source: any = {}) {
 	        return new Scope(source);
@@ -2184,6 +2188,8 @@ export namespace backup {
 	        this.manifestVersion = source["manifestVersion"];
 	        this.appRoot = source["appRoot"];
 	        this.entries = this.convertValues(source["entries"], ScopeEntry);
+	        this.profileDirs = source["profileDirs"];
+	        this.notes = source["notes"];
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {

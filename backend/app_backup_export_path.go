@@ -36,6 +36,7 @@ func (a *App) backupExportPackageToPath(savePath string) (map[string]interface{}
 		a.backupEmitExportProgress(`error`, 100, fmt.Sprintf(`backup export failed: %v`, err))
 		return nil, err
 	}
+	a.muxNotifyExport(scope.Notes)
 
 	return map[string]interface{}{
 		`cancelled`:              false,
@@ -45,6 +46,7 @@ func (a *App) backupExportPackageToPath(savePath string) (map[string]interface{}
 		`fileCount`:              fileCount,
 		`portableSessionWarning`: `全量备份不会迁移跨电脑登录态；如需保留登录 Cookie，请选择实例备份并设置登录态迁移密码。`,
 		`message`:                `backup export complete`,
+		`notes`:                  scope.Notes,
 	}, nil
 }
 

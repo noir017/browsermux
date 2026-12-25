@@ -84,6 +84,7 @@ func (a *App) backupImportFromPathLocked(zipPath string) (map[string]interface{}
 
 	a.backupEmitImportProgress("importing", 86, "正在同步文件数据...")
 	a.backupImportFileTreesWithRollback(payloadRoot, incomingCfg, manifest, stats, issueTracker.RecordIssue, rollback, importMappings)
+	a.muxImportProfileDirs(payloadRoot, manifest, importMappings, stats, issueTracker.RecordIssue, rollback)
 
 	a.backupEmitImportProgress("importing", 92, "正在修复插件迁移路径...")
 	repairIssues, err := a.backupRepairExtensionPathsAfterImport()
@@ -160,5 +161,6 @@ func (a *App) backupImportFromPathLocked(zipPath string) (map[string]interface{}
 		"componentFailed":  failedCount,
 		"failedComponents": issueTracker.FailedComponents(),
 		"message":          message,
+		"notes":            stats.Notes,
 	}, nil
 }

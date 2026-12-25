@@ -1,9 +1,14 @@
 3 backend/app.go
+6 backend/app_backup.go
 6 backend/app_backup_data_merge.go
 3 backend/app_backup_data_merge_mapping_sql.go
+1 backend/app_backup_entry.go
+2 backend/app_backup_export_path.go
 3 backend/app_backup_extension_repair.go
-1 backend/app_backup_import_flow.go
+3 backend/app_backup_import_flow.go
 1 backend/app_backup_import_tracker.go
+7 backend/app_backup_import_transaction.go
+1 backend/app_backup_scheduler.go
 3 backend/app_browser_config_api.go
 2 backend/app_browser_fingerprint_check.go
 3 backend/app_browser_fingerprint_matrix.go
@@ -43,7 +48,8 @@
 20 backend/internal/automation/runtime_types.go
 9 backend/internal/automation/task_runner_exec.go
 2 backend/internal/automation/task_runner_process.go
-2 backend/internal/backup/spec_scope.go
+5 backend/internal/backup/spec_scope.go
+5 backend/internal/backup/spec_types.go
 3 backend/internal/browser/core_binary.go
 26 backend/internal/browser/core_dao.go
 3 backend/internal/browser/core_info.go
@@ -79,6 +85,7 @@
 2 frontend/src/config/links.ts
 44 frontend/src/config/profile.config.ts
 4 frontend/src/config/projectBase.config.ts
+2 frontend/src/modules/backup/components/ScheduledBackupModal.tsx
 3 frontend/src/modules/browser/api/instances.ts
 2 frontend/src/modules/browser/api/profiles.ts
 2 frontend/src/modules/browser/api/settings.ts

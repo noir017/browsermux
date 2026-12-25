@@ -28,6 +28,7 @@ type backupImportRollback struct {
 	originalConfig *config.Config
 	createdPaths   []string
 	createdPathSet map[string]struct{}
+	copyStates     map[string]backupImportFileState
 }
 
 func backupImportError(message string, err error) error {
@@ -61,6 +62,10 @@ func (a *App) beginBackupImportRollback() (*backupImportRollback, error) {
 	rollback.proxiesState, err = captureBackupImportFileState(rollback.proxiesPath)
 	if err != nil {
 		return cleanup(backupImportError("保存原代理配置失败", err))
+	}
+
+	if err := rollback.muxCaptureCopies(); err != nil {
+		return cleanup(err)
 	}
 
 	if a.db != nil && a.db.GetConn() != nil {
@@ -139,7 +144,7 @@ func (r *backupImportRollback) rollback(a *App) error {
 	if err := restoreBackupImportFileState(r.proxiesPath, r.proxiesState); err != nil {
 		rollbackErrors = append(rollbackErrors, backupImportError("恢复原代理配置失败", err))
 	}
-	return errors.Join(rollbackErrors...)
+	return errors.Join(append(rollbackErrors, r.muxRestoreCopies())...)
 }
 
 func (r *backupImportRollback) removeCreatedPaths() error {

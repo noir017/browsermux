@@ -45,6 +45,9 @@ type Scope struct {
 	ManifestVersion int          `json:"manifestVersion"`
 	AppRoot         string       `json:"appRoot"`
 	Entries         []ScopeEntry `json:"entries"`
+	// ProfileDirs 是实例 ID → 数据在包里的位置，Notes 是没有包含的实例。
+	ProfileDirs map[string]string `json:"profileDirs,omitempty"`
+	Notes       []string          `json:"notes,omitempty"`
 }
 
 // Manifest 用于写入 zip 根目录下的 manifest.json。
@@ -54,6 +57,8 @@ type Manifest struct {
 	CreatedAt       string          `json:"createdAt"`
 	App             ManifestAppInfo `json:"app"`
 	Entries         []ManifestEntry `json:"entries"`
+	// ProfileDirs 见 Scope。旧版备份包没有这一项。
+	ProfileDirs map[string]string `json:"profileDirs,omitempty"`
 }
 
 type ManifestAppInfo struct {
