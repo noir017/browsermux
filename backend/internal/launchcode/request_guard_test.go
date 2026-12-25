@@ -172,3 +172,30 @@ func TestGuardAllowedHostsCoverEveryPath(t *testing.T) {
 		guardCase{method: http.MethodGet, path: "/json/list", header: map[string]string{"Host": "10.0.0.31:19877", "Origin": origin}, want: want}.run(t, fx)
 	}
 }
+
+// 写了开启鉴权却没填 Key，多半是漏了配置。不能当成没开，要全部拒绝并说明原因。
+func TestGuardRejectsEverythingWhenAuthHasNoKey(t *testing.T) {
+	for _, path := range []string{"/api/health", "/api/launch/logs", "/cdp/shop-a/json/version", "/json/version", "/mcp"} {
+		for _, key := range []string{"", "guess"} {
+			fx := newGuardFixture(t)
+			fx.server.SetMCPHandler("/mcp", http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { writeJSON(w, http.StatusOK, nil) }))
+			fx.front.Config.Handler = NewTestHandler(fx.server)
+			fx.server.SetAPIAuthConfig(APIAuthConfig{Enabled: true, APIKey: "  "})
+			var body map[string]interface{}
+			if status := getJSON(t, fx.front.URL+path, keyHeader(key), &body); status != http.StatusServiceUnavailable {
+				t.Errorf("%s key=%q: status = %d, want 503", path, key, status)
+			}
+			if reason, _ := body["error"].(string); !strings.Contains(reason, "api_key") {
+				t.Errorf("%s: error = %q, 应说明缺少 api_key", path, reason)
+			}
+			if n := fx.starter.starts.Load(); n != 0 {
+				t.Errorf("%s: 启动了浏览器 %d 次", path, n)
+			}
+		}
+	}
+	fx := newGuardFixture(t)
+	fx.server.SetAPIAuthConfig(APIAuthConfig{Enabled: true})
+	if status := dialWS(t, "ws"+strings.TrimPrefix(fx.front.URL, "http")+"/devtools/browser/b-1", nil); status != http.StatusServiceUnavailable {
+		t.Errorf("WebSocket: status = %d, want 503", status)
+	}
+}

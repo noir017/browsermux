@@ -45,7 +45,7 @@
 32 backend/internal/database/sqlite.go
 52 backend/internal/launchcode/auth.go
 18 backend/internal/launchcode/runtime_session_api.go
-6 backend/internal/launchcode/server.go
+8 backend/internal/launchcode/server.go
 9 backend/internal/launchcode/server_http.go
 5 backend/internal/launchcode/server_http_utils.go
 4 backend/internal/launchcode/server_launch.go
@@ -54,6 +54,7 @@
 44 frontend/src/config/profile.config.ts
 4 frontend/src/config/projectBase.config.ts
 2 frontend/src/modules/browser/components/BrowserListLayout.tsx
+2 frontend/src/modules/browser/components/LaunchServerStatusBlock.tsx
 8 frontend/src/modules/browser/pages/BrowserDetailPage.tsx
 3 frontend/src/modules/browser/pages/BrowserEditPage.tsx
 3 frontend/src/modules/browser/pages/BrowserListPage.tsx

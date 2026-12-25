@@ -173,7 +173,7 @@ func (s *LaunchServer) Start() error {
 	if auth.Active() {
 		log.Info("LaunchServer API 认证已启用", logger.F("header", auth.Header))
 	} else if auth.Requested() && !auth.Configured() {
-		log.Warn("LaunchServer API 认证配置未生效", logger.F("reason", "api_key is empty"), logger.F("header", auth.Header))
+		log.Error("LaunchServer 要求 API 认证但没有配置 Key，所有请求都会被拒绝", logger.F("reason", "api_key is empty"), logger.F("header", auth.Header))
 	}
 	log.Info("LaunchServer 已启动", logger.F("port", port))
 

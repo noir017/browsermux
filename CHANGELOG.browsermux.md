@@ -28,3 +28,4 @@
 - 修复：指定了实例，网页却可能开在另一个实例里（目标是原生模式的实例，或者几个客户端同时操作不同的实例时）。页面工具和自动化脚本现在直接连目标实例，连不上就报错，不再退回统一入口。`/api/launch`、`/api/runtime/session` 和 `ant_runtime_session` 返回的 `cdpUrl` 改为该实例自己的入口 `/cdp/<实例ID>`；根路径上的统一入口照旧可用。
 - 安全：本地接口（`/api/*`、CDP 入口、`/mcp`）拒绝网页发来的请求。以前没有开启 API Key 时，在浏览器里打开一个恶意网页，就可能被它新建实例、带任意参数启动浏览器。curl、脚本、Playwright 不受影响。**有正文的请求现在必须带 `Content-Type: application/json`**，用 curl 的 `-d` 又没写类型的要补上 `-H 'Content-Type: application/json'`。
 - 安全：`/api/*` 和 CDP 入口也检查 `Host`，和 `/mcp` 一样只接受本机地址，防止恶意网站通过 DNS rebinding 读走实例和标签页。**经端口转发（容器 relay、`ssh -R`）访问这些接口时，要把对外地址写进 `mcp.allowed_hosts`**，否则返回 403；已经为 `/mcp` 配置过的不用再改。
+- 安全：`launch_server.auth.enabled` 为 `true` 但 `api_key` 为空时，拒绝所有请求并说明原因。以前等于没开鉴权，只在日志里有一行警告。

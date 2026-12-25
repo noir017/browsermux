@@ -21,6 +21,10 @@ func (s *LaunchServer) requestGuardMiddleware(next http.Handler) http.Handler {
 		if reason == "" {
 			status, reason = checkRequestSource(r)
 		}
+		// 要求鉴权却没有 Key，多半是漏填了配置。按没开处理会把接口完全放开，所以全部拒绝。
+		if auth := s.apiAuthConfig(); reason == "" && auth.Requested() && !auth.Configured() {
+			status, reason = http.StatusServiceUnavailable, "launch_server.auth is enabled but api_key is empty: set api_key in config.yaml, or set auth.enabled to false"
+		}
 		if reason != "" {
 			writeJSON(w, status, map[string]interface{}{"ok": false, "error": reason})
 			return
