@@ -61,6 +61,8 @@ publish/output/
 docs/*
 !docs/feature-difference-approval.md
 !docs/mcp-server.md
+!docs/kernels.md
+!docs/web-ui.md
 # Release notes: one file per version, used by publish-all workflow
 !docs/changelogs/
 !docs/changelogs/*.md
