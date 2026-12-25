@@ -1,6 +1,7 @@
 package backend
 
 import (
+	"context"
 	"net"
 	"os"
 	"os/exec"
@@ -10,6 +11,7 @@ import (
 	"time"
 
 	"ant-chrome/backend/internal/browser"
+	"ant-chrome/backend/internal/config"
 	"ant-chrome/backend/internal/proxy"
 	"ant-chrome/mux/proxytest"
 )
@@ -229,5 +231,106 @@ func TestRealProxyNewWindowAfterExit(t *testing.T) {
 	}
 	if hits, _ := open(nil, 5*time.Second); hits != 0 {
 		t.Errorf("不知道代理时直连了 %d 次", hits)
+	}
+}
+
+// 走完整个切换：测速失败时浏览器不动，用户点了按钮才换节点重启；连接器崩溃又恢复不了时自动换。
+func TestRealProxySwitchAndCrash(t *testing.T) {
+	env := newRealProxyEnv(t)
+	env.useXray()
+	env.setRuntimeContext(context.Background())
+	env.startupInitBridgeHooks()
+	env.browserMgr.ProxyVirtualGroupMemberStateDAO = browser.NewSQLiteProxyVirtualGroupMemberStateDAO(env.db.GetConn())
+	env.config.ProxyCheck.SpeedTargetID = "local"
+	env.config.ProxyCheck.Targets = []config.ProxyCheckTarget{{ID: "local", Type: "speed", URL: env.origin.URL, TimeoutMs: 2000}}
+	events := make(chan string, 64)
+	AttachWeb(env.App, nil, func(name string, _ []any) {
+		if strings.HasPrefix(name, "proxy:virtual-group:switch") || name == "proxy:virtual-group:failover" || name == "proxy:bridge:died" {
+			events <- name
+		}
+	})
+	upstreams := map[string]*proxytest.Upstream{}
+	proxies, members := []browser.Proxy{}, []string{"a", "b", "c"}
+	for _, id := range members {
+		upstreams[id] = proxytest.NewUpstream(t)
+		proxies = append(proxies, browser.Proxy{ProxyId: id, ProxyName: id, ProxyConfig: upstreams[id].URL()})
+	}
+	if err := env.browserMgr.ProxyDAO.ReplaceAll(proxies); err != nil {
+		t.Fatal(err)
+	}
+	if err := env.browserMgr.ProxyVirtualGroupDAO.Upsert(browser.ProxyVirtualGroup{GroupId: "vg", GroupName: "组", Strategy: browser.ProxyVirtualGroupStrategySticky, SelectedProxyId: "a", MemberProxyIds: members}); err != nil {
+		t.Fatal(err)
+	}
+	env.invalidateVirtualGroupSnapshot()
+	for _, id := range members {
+		env.BrowserProxyTestSpeed(id)
+	}
+	profile := env.profile("switch", "")
+	profile.ProxyMode, profile.ProxyId = browser.ProxyModeFixed, "vg"
+	env.start(profile)
+	exit := func() string {
+		t.Helper()
+		before := map[string]int64{}
+		for id, upstream := range upstreams {
+			before[id] = upstream.Conns()
+		}
+		if !env.visit(env.browserMgr.Profiles["switch"]) {
+			return ""
+		}
+		for id, upstream := range upstreams {
+			if upstream.Conns() > before[id] {
+				return id
+			}
+		}
+		return "直连"
+	}
+	if got := exit(); got != "a" {
+		t.Fatalf("应当先用节点 a，实际 %q", got)
+	}
+
+	pid := env.browserMgr.Profiles["switch"].Pid
+	upstreams["a"].Close()
+	env.BrowserProxyTestSpeed("a")
+	proxytest.Eventually(t, "收到提醒", func() bool { return len(events) > 0 })
+	if name := <-events; name != "proxy:virtual-group:switch-suggested" {
+		t.Fatalf("应当是切换提醒，实际 %s", name)
+	}
+	time.Sleep(time.Second)
+	if now := env.browserMgr.Profiles["switch"]; !now.Running || now.Pid != pid {
+		t.Fatal("测速失败时浏览器被重启了")
+	}
+	if got := exit(); got != "" {
+		t.Fatalf("节点坏了应当打不开网页，实际从 %q 出去了", got)
+	}
+	if err := env.BrowserProxySwitchAndRestart("switch", "a"); err != nil {
+		t.Fatal(err)
+	}
+	second := exit()
+	if second != "b" && second != "c" {
+		t.Fatalf("点了切换以后应当换到别的节点，实际 %q", second)
+	}
+
+	// 连接器崩溃，内核文件又不见了，恢复不了；换节点时文件已经回来。
+	for len(events) > 0 {
+		<-events
+	}
+	env.bridgeMu.Lock()
+	ref := env.profileBridgeRefs["switch"]
+	env.bridgeMu.Unlock()
+	env.proxyFailoverMu.Lock()
+	env.proxyFailoverLastAt = nil // 刚才点按钮算过一次，这里不等冷却
+	env.proxyFailoverMu.Unlock()
+	binary := env.config.Browser.XrayBinaryPath
+	if err := os.Rename(binary, binary+".gone"); err != nil {
+		t.Fatal(err)
+	}
+	proxytest.KillProcess(t, env.xrayMgr.Bridges[ref.Key].Pid)
+	proxytest.Eventually(t, "连接器失效", func() bool { return len(events) > 0 && <-events == "proxy:bridge:died" })
+	if err := os.Rename(binary+".gone", binary); err != nil {
+		t.Fatal(err)
+	}
+	proxytest.Eventually(t, "自动切换", func() bool { return len(events) > 0 && <-events == "proxy:virtual-group:failover" })
+	if got := exit(); got == "" || got == "直连" || got == second || got == "a" {
+		t.Fatalf("崩溃后应当自动换到剩下的节点，实际 %q", got)
 	}
 }
