@@ -119,6 +119,8 @@ curl -X POST http://127.0.0.1:19876/api/launch \\
 ## 记住这几个规则
 
 \`\`\`text
+有正文的请求必须带 Content-Type: application/json，否则 415
+网页里发出的请求一律拒绝 -> 403
 launchCode 冲突 -> 409
 PUT 是整份更新
 运行中的实例不能直接 DELETE

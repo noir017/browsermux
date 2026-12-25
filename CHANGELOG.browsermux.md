@@ -26,3 +26,4 @@
 - 描述文件缺失的内核会明确报错，不再当成 fingerprint-chromium 启动。
 - CDP：新增按实例的入口 `/cdp/<实例名或ID>/`；开启 API 鉴权后，CDP 转发也校验 key。
 - 修复：指定了实例，网页却可能开在另一个实例里（目标是原生模式的实例，或者几个客户端同时操作不同的实例时）。页面工具和自动化脚本现在直接连目标实例，连不上就报错，不再退回统一入口。`/api/launch`、`/api/runtime/session` 和 `ant_runtime_session` 返回的 `cdpUrl` 改为该实例自己的入口 `/cdp/<实例ID>`；根路径上的统一入口照旧可用。
+- 安全：本地接口（`/api/*`、CDP 入口、`/mcp`）拒绝网页发来的请求。以前没有开启 API Key 时，在浏览器里打开一个恶意网页，就可能被它新建实例、带任意参数启动浏览器。curl、脚本、Playwright 不受影响。**有正文的请求现在必须带 `Content-Type: application/json`**，用 curl 的 `-d` 又没写类型的要补上 `-H 'Content-Type: application/json'`。

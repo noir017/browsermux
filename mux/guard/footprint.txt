@@ -46,7 +46,7 @@
 52 backend/internal/launchcode/auth.go
 18 backend/internal/launchcode/runtime_session_api.go
 6 backend/internal/launchcode/server.go
-8 backend/internal/launchcode/server_http.go
+9 backend/internal/launchcode/server_http.go
 5 backend/internal/launchcode/server_http_utils.go
 4 backend/internal/launchcode/server_launch.go
 4 backend/internal/tray/tray.go
@@ -63,7 +63,7 @@
 5 frontend/src/modules/browser/pages/coreManagement.types.ts
 2 frontend/src/modules/browser/pages/coreManagement/CoreEditModal.tsx
 4 frontend/src/modules/browser/pages/launchApiDocs/LaunchDocsFlowPage.tsx
-14 frontend/src/modules/browser/pages/launchApiDocs/contentApi.ts
+16 frontend/src/modules/browser/pages/launchApiDocs/contentApi.ts
 47 frontend/src/modules/browser/pages/launchApiDocs/contentIntro.ts
 4 frontend/src/modules/browser/pages/launchApiDocs/structuredApiDocs.profileEndpoints.ts
 42 frontend/src/modules/browser/pages/launchApiDocs/structuredApiDocs.runtimeEndpoints.ts

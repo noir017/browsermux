@@ -74,8 +74,14 @@ MCP 端点复用 Launch API 的鉴权配置（`config.yaml` 中的 `launch_serve
 
 stdio 方式不需要额外配置，桥接进程会自己读取本地配置并附加请求头。
 
-服务只监听 `127.0.0.1`，并启用了 DNS rebinding 防护（非本机 Host 头会被拒绝），
-恶意网页无法通过浏览器驱动本地服务。
+服务只监听 `127.0.0.1`。不管有没有开启鉴权，网页发来的请求都会被拒绝，
+对 `/mcp`、`/api/*` 和 CDP 入口都有效：
+
+- 带有其他网站的 `Origin`，或者 `Sec-Fetch-Site` 是 `cross-site`、`same-site` 的请求返回 403。
+  命令行工具、脚本和 Playwright 不带这些头，不受影响；在地址栏直接打开也可以。
+- 有正文的请求必须带 `Content-Type: application/json`，否则返回 415。
+
+`/mcp` 还启用了 DNS rebinding 防护（非本机 Host 头会被拒绝）。
 
 ### 经转发从其他机器访问
 
