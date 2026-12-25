@@ -22,6 +22,7 @@ type LaunchCodeService struct {
 	codeToProfile map[string]string
 	profileToCode map[string]string
 	mu            sync.RWMutex
+	ownerInUse    func(profileID string) bool
 }
 
 // NewLaunchCodeService 创建 LaunchCodeService
@@ -75,7 +76,7 @@ func (s *LaunchCodeService) SetCode(profileId, code string) (string, error) {
 	}
 
 	if ownerProfile, exists := s.codeToProfile[code]; exists && ownerProfile != profileId {
-		return "", fmt.Errorf("launch code already exists")
+		return s.takeOverLocked(profileId, ownerProfile, code)
 	}
 
 	if err := s.dao.Upsert(profileId, code); err != nil {
@@ -123,7 +124,7 @@ func (s *LaunchCodeService) Resolve(code string) (string, error) {
 	defer s.mu.RUnlock()
 
 	profileId, ok := s.codeToProfile[code]
-	if !ok {
+	if !ok || !s.inUseLocked(profileId) {
 		return "", fmt.Errorf("launch code not found: %s", code)
 	}
 	return profileId, nil

@@ -193,7 +193,7 @@ export const PROFILE_API_ENDPOINT_DOCS: StructuredApiEndpointDoc[] = [
     method: 'DELETE',
     path: '/api/profiles/{profileId}',
     purpose: '删除一个未运行中的实例。',
-    description: '删除实例配置并移除关联 launchCode；运行中的实例会被直接拒绝删除。',
+    description: '把实例移入回收站，3 天内可以恢复，launchCode 也一起保留；别的实例要用这个 launchCode 时会让出来。运行中的实例会被直接拒绝删除。',
     fields: [
       { name: 'profileId', type: 'string', required: true, location: 'Path', description: '实例 ID。' },
     ],

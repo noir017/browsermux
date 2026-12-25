@@ -197,9 +197,6 @@ func (s *LaunchServer) handleDeleteProfile(w http.ResponseWriter, _ *http.Reques
 		})
 		return
 	}
-	if s.service != nil {
-		_ = s.service.Remove(profileID)
-	}
 	s.ClearActiveProfile(profileID)
 
 	writeJSON(w, http.StatusOK, map[string]interface{}{

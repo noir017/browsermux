@@ -26,7 +26,7 @@
 1 backend/app_runtime_events.go
 13 backend/app_shutdown.go
 15 backend/app_snapshot_api.go
-10 backend/app_startup.go
+14 backend/app_startup.go
 8 backend/app_update.go
 8 backend/app_utils.go
 21 backend/automation_script_run_playwright.go
@@ -62,6 +62,7 @@
 34 backend/internal/database/schema_reconcile.go
 32 backend/internal/database/sqlite.go
 52 backend/internal/launchcode/auth.go
+3 backend/internal/launchcode/profile_api_handlers.go
 3 backend/internal/launchcode/profile_api_helpers.go
 18 backend/internal/launchcode/runtime_session_api.go
 14 backend/internal/launchcode/server.go
@@ -69,6 +70,7 @@
 5 backend/internal/launchcode/server_http_utils.go
 4 backend/internal/launchcode/server_launch.go
 1 backend/internal/launchcode/server_logs.go
+5 backend/internal/launchcode/service.go
 1 backend/internal/logger/logger_api.go
 10 backend/internal/snapshot/archive.go
 6 backend/internal/tray/tray.go
@@ -92,7 +94,7 @@
 4 frontend/src/modules/browser/pages/launchApiDocs/LaunchDocsFlowPage.tsx
 16 frontend/src/modules/browser/pages/launchApiDocs/contentApi.ts
 47 frontend/src/modules/browser/pages/launchApiDocs/contentIntro.ts
-6 frontend/src/modules/browser/pages/launchApiDocs/structuredApiDocs.profileEndpoints.ts
+8 frontend/src/modules/browser/pages/launchApiDocs/structuredApiDocs.profileEndpoints.ts
 42 frontend/src/modules/browser/pages/launchApiDocs/structuredApiDocs.runtimeEndpoints.ts
 1 frontend/src/modules/browser/pages/launchApiDocs/structuredApiDocs.types.ts
 4 frontend/src/modules/browser/types.ts
