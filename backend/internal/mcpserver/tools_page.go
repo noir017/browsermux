@@ -71,7 +71,7 @@ func registerPageNavigationTools(srv *mcp.Server, p pageTools) {
 
 	mcp.AddTool(srv, &mcp.Tool{
 		Name: "ant_page_tabs",
-		Description: "管理标签页：list 列出全部、new 新建、select 切换、close 关闭。" +
+		Description: "管理标签页：list 列出全部、new 新建、select 切换、close 关闭。切换和关闭用列表里的 id 指定。" +
 			"每个 MCP 会话有自己的当前标签页，切换后自己的页面操作都作用于新选中的，不影响别的客户端。" +
 			"第一次操作时接着用最近用过的标签页；别的客户端也在用这个实例时，先 new 一个自己的。",
 		Annotations: mutating("管理标签页"),
@@ -81,6 +81,9 @@ func registerPageNavigationTools(srv *mcp.Server, p pageTools) {
 			op = "list"
 		}
 		args := map[string]any{"op": op}
+		if id := strings.TrimSpace(in.ID); id != "" {
+			args["id"] = id
+		}
 		if in.Index != nil {
 			args["index"] = *in.Index
 		}
@@ -97,13 +100,16 @@ func registerPageNavigationTools(srv *mcp.Server, p pageTools) {
 			return toolError(stepErr), tabsOutput{ProfileID: result.ProfileID}, nil
 		}
 
-		out := tabsOutput{ProfileID: result.ProfileID, OK: true, Page: pageStateOf(payload)}
+		out := tabsOutput{ProfileID: result.ProfileID, OK: true, Page: pageStateOf(payload), sessionNote: noteOf(result)}
 		if count, ok := payload["count"].(float64); ok {
 			out.Count = int(count)
 		}
 		if items, ok := payload["items"].([]any); ok {
 			out.Items = decodeTabs(items)
 			out.Count = len(out.Items)
+		}
+		if tab := decodeTabs([]any{payload["tab"]}); payload["tab"] != nil && len(tab) == 1 {
+			out.Tab = &tab[0]
 		}
 		return nil, out, nil
 	})
@@ -303,7 +309,7 @@ func registerPageReadTools(srv *mcp.Server, p pageTools) {
 			return toolError(stepErr), pageOutput{ProfileID: result.ProfileID}, nil
 		}
 
-		out := pageOutput{ProfileID: result.ProfileID, OK: true, Page: pageStateOf(payload)}
+		out := pageOutput{ProfileID: result.ProfileID, OK: true, Page: pageStateOf(payload), sessionNote: noteOf(result)}
 
 		// 图片走 Content 而不是 structured output：后者会被序列化成 JSON 文本，
 		// base64 塞进去既浪费又无法被客户端识别为图像。
@@ -353,7 +359,7 @@ func registerPageReadTools(srv *mcp.Server, p pageTools) {
 			return toolError(stepErr), extractOutput{ProfileID: result.ProfileID}, nil
 		}
 
-		out := extractOutput{ProfileID: result.ProfileID, OK: true, Mode: mode}
+		out := extractOutput{ProfileID: result.ProfileID, OK: true, Mode: mode, sessionNote: noteOf(result)}
 		if value, ok := payload["value"].(string); ok {
 			out.Value = value
 		}
@@ -391,9 +397,10 @@ func registerPageReadTools(srv *mcp.Server, p pageTools) {
 		}
 
 		return nil, evaluateOutput{
-			ProfileID: result.ProfileID,
-			OK:        true,
-			Value:     payload["value"],
+			ProfileID:   result.ProfileID,
+			OK:          true,
+			Value:       payload["value"],
+			sessionNote: noteOf(result),
 		}, nil
 	})
 }

@@ -593,6 +593,37 @@ func TestPageTabsDecodesList(t *testing.T) {
 	}
 }
 
+// 关掉的是哪一个要说清楚；会话刚建立时要提醒之前的编号都失效了。
+func TestPageTabsReportsClosedTab(t *testing.T) {
+	provider := &fakeProvider{pageResult: &launchcode.PageResult{
+		ProfileID: "p1",
+		OK:        true,
+		Steps: []launchcode.PageStepOutcome{{
+			Action: "tabs",
+			OK:     true,
+			Result: map[string]any{
+				"count": float64(1),
+				"tab":   map[string]any{"index": float64(0), "id": "T1", "url": "https://a.test/", "title": "A"},
+			},
+		}},
+	}}
+	result := callPageTool(t, provider, "ant_page_tabs", map[string]any{"op": "close", "id": " T1 "})
+	if result.IsError {
+		t.Fatalf("tabs failed: %v", result.Content)
+	}
+	if args := provider.lastPageRequest.Steps[0].Args; args["id"] != "T1" {
+		t.Errorf("args = %v, want id T1", args)
+	}
+	var out tabsOutput
+	decodeStructured(t, result, &out)
+	if out.Tab == nil || out.Tab.ID != "T1" || out.Tab.Title != "A" || out.Count != 1 {
+		t.Errorf("out = %+v", out)
+	}
+	if !out.NewSession {
+		t.Error("会话是新建的，返回里应该写明")
+	}
+}
+
 func TestPageExtractRejectsAttributeModeWithoutAttribute(t *testing.T) {
 	result := callPageTool(t, &fakeProvider{}, "ant_page_extract", map[string]any{
 		"element": ".row",

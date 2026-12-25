@@ -180,4 +180,54 @@ if (process.argv[2] === 'child') {
     assert.equal(await titleOf(send, 'B'), 'two');
     assert.equal(await titleOf(send, 'C'), 'three');
   });
+
+  test('标签页按标识操作，关闭和切换后说明是哪一个', { timeout: 8000 }, async (t) => {
+    const pages = ['ONE', 'TWO', 'THREE'].map((title, i) => ({ id: `T${i + 1}`, title }));
+    const send = await openSession(t, { pages });
+    assert.deepEqual((await send('tabs')).result.items.map((item) => item.id), ['T1', 'T2', 'T3']);
+
+    const selected = (await send('tabs', { op: 'select', id: 'T2' })).result;
+    assert.deepEqual([selected.tab.id, selected.tab.title, selected.title], ['T2', 'TWO', 'TWO']);
+    const closed = (await send('tabs', { op: 'close', id: 'T1' })).result;
+    assert.deepEqual([closed.tab.id, closed.tab.title, closed.count], ['T1', 'ONE', 2]);
+    assert.match((await send('tabs', { op: 'close', id: 'T1' })).error, /tab not found: T1/);
+  });
+
+  test('编号只对应自己列出来的那一份，没列过就不猜', { timeout: 8000 }, async (t) => {
+    const pages = ['ONE', 'TWO', 'THREE'].map((title, i) => ({ id: `T${i + 1}`, title }));
+    const send = await openSession(t, { pages, rebuilt: true });
+    // 会话是重建的，编号可能是上一个会话的，顺序已经变了。
+    assert.match((await send('tabs', { op: 'close', index: 0 }, { client: 'A' })).error, /list the tabs first/);
+
+    await send('tabs', {}, { client: 'A' });
+    await send('tabs', { op: 'close', id: 'T1' }, { client: 'B' });
+    // A 看到的 1 号是 TWO，不会因为别人关了 0 号就变成 THREE。
+    assert.equal((await send('tabs', { op: 'select', index: 1 }, { client: 'A' })).result.title, 'TWO');
+    assert.match((await send('tabs', { op: 'close', index: 0 }, { client: 'A' })).error, /already closed/);
+    // 自己关掉的照旧往前补位，和以前一样。
+    await send('tabs', {}, { client: 'A' });
+    await send('tabs', { op: 'close', index: 0 }, { client: 'A' });
+    assert.equal((await send('tabs', { op: 'close', index: 0 }, { client: 'A' })).result.tab.title, 'THREE');
+  });
+
+  test('第一次建立的会话，没列过也可以直接用编号', { timeout: 8000 }, async (t) => {
+    const pages = ['ONE', 'TWO'].map((title, i) => ({ id: `T${i + 1}`, title }));
+    const send = await openSession(t, { pages });
+    assert.equal((await send('tabs', { op: 'select', index: 1 })).result.title, 'TWO');
+  });
+
+  test('每次调用都重新连接的客户端，可以用上一次连接列出的编号', { timeout: 8000 }, async (t) => {
+    const pages = ['ONE', 'TWO'].map((title, i) => ({ id: `T${i + 1}`, title }));
+    const send = await openSession(t, { pages });
+    await send('tabs', {}, { client: '第一次' });
+    assert.equal((await send('tabs', { op: 'close', index: 0 }, { client: '第二次' })).result.tab.title, 'ONE');
+  });
+
+  test('元素编号在会话重建后接着往下排，旧编号不会指到别的元素', { timeout: 8000 }, async (t) => {
+    const first = await openSession(t);
+    assert.equal((await first('click', { selector: '#ok' })).nextRef, 1);
+    const second = await openSession(t, { firstRef: 8 });
+    assert.equal((await second('click', { selector: '#ok' })).nextRef, 8);
+    assert.match((await second('click', { selector: 'e3' })).error, /ref not found: e3/);
+  });
 }

@@ -25,10 +25,20 @@ type PageState struct {
 	Title string `json:"title,omitempty"`
 }
 
+// sessionNote 说明页面会话是不是这次新建的。
+type sessionNote struct {
+	NewSession bool `json:"newSession,omitempty" jsonschema:"页面会话是刚建立的：之前的元素编号、标签页编号、网络和控制台记录都已失效"`
+}
+
+func noteOf(result *launchcode.PageResult) sessionNote {
+	return sessionNote{NewSession: !result.Reused}
+}
+
 type pageOutput struct {
 	ProfileID string    `json:"profileId"`
 	OK        bool      `json:"ok"`
 	Page      PageState `json:"page"`
+	sessionNote
 	// 以下仅改页面的动作返回：动作后已等页面稳定。
 	Navigated bool     `json:"navigated,omitempty" jsonschema:"动作引发了跳转，page.url 是新地址"`
 	Changed   *bool    `json:"changed,omitempty" jsonschema:"动作后 DOM 是否有变动"`
@@ -113,7 +123,7 @@ func (p pageTools) run(ctx context.Context, req *mcp.CallToolRequest, selector *
 		return toolError(stepErr), pageOutput{ProfileID: result.ProfileID, Error: stepErr.Error()}, payload
 	}
 
-	out := pageOutput{ProfileID: result.ProfileID, OK: true, Page: pageStateOf(payload)}
+	out := pageOutput{ProfileID: result.ProfileID, OK: true, Page: pageStateOf(payload), sessionNote: noteOf(result)}
 	applyEffect(&out, payload)
 	return nil, out, payload
 }
@@ -274,12 +284,13 @@ type extractInput struct {
 }
 
 type extractOutput struct {
-	ProfileID string   `json:"profileId"`
-	OK        bool     `json:"ok"`
-	Mode      string   `json:"mode"`
-	Value     string   `json:"value,omitempty" jsonschema:"单个结果，仅在 all 为 false 时返回"`
-	Values    []string `json:"values,omitempty" jsonschema:"全部结果，仅在 all 为 true 时返回"`
-	Count     int      `json:"count,omitempty"`
+	ProfileID string `json:"profileId"`
+	OK        bool   `json:"ok"`
+	sessionNote
+	Mode   string   `json:"mode"`
+	Value  string   `json:"value,omitempty" jsonschema:"单个结果，仅在 all 为 false 时返回"`
+	Values []string `json:"values,omitempty" jsonschema:"全部结果，仅在 all 为 true 时返回"`
+	Count  int      `json:"count,omitempty"`
 }
 
 type evaluateInput struct {
@@ -291,30 +302,35 @@ type evaluateInput struct {
 type evaluateOutput struct {
 	ProfileID string `json:"profileId"`
 	OK        bool   `json:"ok"`
-	Value     any    `json:"value" jsonschema:"表达式的返回值；不可序列化的部分会被转成字符串描述"`
+	sessionNote
+	Value any `json:"value" jsonschema:"表达式的返回值；不可序列化的部分会被转成字符串描述"`
 }
 
 type tabsInput struct {
 	targetInput
 	Op    string `json:"op,omitempty" jsonschema:"操作：list（默认）/ new / select / close"`
-	Index *int   `json:"index,omitempty" jsonschema:"select / close 的目标标签页序号，从 0 开始"`
+	ID    string `json:"id,omitempty" jsonschema:"select / close 的目标标签页，用列表里的 id"`
+	Index *int   `json:"index,omitempty" jsonschema:"没有 id 时用：标签页在本会话最近一次列表里的序号，从 0 开始"`
 	URL   string `json:"url,omitempty" jsonschema:"新标签页要打开的 URL，仅在 op 为 new 时使用"`
 }
 
 // PageTab 是一个标签页。
 type PageTab struct {
 	Index  int    `json:"index"`
+	ID     string `json:"id,omitempty" jsonschema:"标签页的标识，关闭前一直不变"`
 	URL    string `json:"url,omitempty"`
 	Title  string `json:"title,omitempty"`
 	Active bool   `json:"active,omitempty"`
 }
 
 type tabsOutput struct {
-	ProfileID string    `json:"profileId"`
-	OK        bool      `json:"ok"`
-	Count     int       `json:"count"`
-	Items     []PageTab `json:"items,omitempty"`
-	Page      PageState `json:"page,omitempty"`
+	ProfileID string `json:"profileId"`
+	OK        bool   `json:"ok"`
+	sessionNote
+	Count int       `json:"count"`
+	Items []PageTab `json:"items,omitempty"`
+	Tab   *PageTab  `json:"tab,omitempty" jsonschema:"这次新建、切换或关闭的标签页"`
+	Page  PageState `json:"page,omitempty"`
 }
 
 type releaseInput struct {

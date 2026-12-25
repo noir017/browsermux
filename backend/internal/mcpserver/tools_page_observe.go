@@ -47,7 +47,7 @@ func registerPageObserveTools(srv *mcp.Server, p pageTools) {
 		}
 
 		out := networkOutput{
-			pageOutput: pageOutput{ProfileID: result.ProfileID, OK: true, Page: pageStateOf(payload)},
+			pageOutput: pageOutput{ProfileID: result.ProfileID, OK: true, Page: pageStateOf(payload), sessionNote: noteOf(result)},
 			Total:      observeInt(payload, "total"),
 			Matched:    observeInt(payload, "matched"),
 			Returned:   observeInt(payload, "returned"),
@@ -88,7 +88,7 @@ func registerPageObserveTools(srv *mcp.Server, p pageTools) {
 		}
 
 		out := consoleOutput{
-			pageOutput: pageOutput{ProfileID: result.ProfileID, OK: true, Page: pageStateOf(payload)},
+			pageOutput: pageOutput{ProfileID: result.ProfileID, OK: true, Page: pageStateOf(payload), sessionNote: noteOf(result)},
 			Total:      observeInt(payload, "total"),
 			Matched:    observeInt(payload, "matched"),
 			Returned:   observeInt(payload, "returned"),

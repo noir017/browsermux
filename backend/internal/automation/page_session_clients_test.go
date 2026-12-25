@@ -10,7 +10,7 @@ import (
 func TestPageClientTabsSurviveSessionRebuild(t *testing.T) {
 	m := newReadyTestManager(t)
 	proc := newFakeProcess(func(id int64, _ string, args map[string]any) string {
-		return `{"id":` + itoaTest(id) + `,"ok":true,"result":{},"tab":"` + args["tab"].(string) + `"}`
+		return `{"id":` + itoaTest(id) + `,"ok":true,"result":{},"tab":"` + args["tab"].(string) + `","nextRef":` + itoaTest(id*10) + `}`
 	})
 	registerTestSession(m, "p1", proc)
 
@@ -28,11 +28,13 @@ func TestPageClientTabsSurviveSessionRebuild(t *testing.T) {
 	}
 
 	m.ClosePageSession("p1") // 空闲回收、脚本让位都走这里
-	if tabs := m.pageClients.tabs("p1"); tabs["A"] != "T1" || tabs["B"] != "T2" {
-		t.Errorf("会话断开后留下的标签页 = %v", tabs)
+	left := m.pageClients.handover("p1")
+	if !left.Rebuilt || left.ClientTabs["A"] != "T1" || left.ClientTabs["B"] != "T2" || left.FirstRef != 20 {
+		t.Errorf("会话断开后留下的内容 = %+v", left)
 	}
-	if tabs := m.pageClients.tabs("p2"); len(tabs) != 0 {
-		t.Errorf("别的实例上不该有标签页: %v", tabs)
+	m.pageClients.touch("p2", "A", pagePosition{})
+	if fresh := m.pageClients.handover("p2"); fresh.Rebuilt || len(fresh.ClientTabs) != 0 {
+		t.Errorf("还没有过会话的实例 = %+v，不该算重建", fresh)
 	}
 }
 
@@ -71,9 +73,9 @@ func TestReleasePageSessionIgnoresGoneClients(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			m := newReadyTestManager(t)
 			session := registerTestSession(m, "p1", newFakeProcess(func(int64, string, map[string]any) string { return "" }))
-			m.pageClients.touch("p1", "重连前", "T1")
+			m.pageClients.touch("p1", "重连前", pagePosition{Tab: "T1"})
 			time.Sleep(20 * time.Millisecond)
-			m.pageClients.touch("p1", "重连后", "T1")
+			m.pageClients.touch("p1", "重连后", pagePosition{Tab: "T1"})
 			if shared := release(m); shared || !session.isClosed() {
 				t.Error("已经离开的客户端不该让会话留着")
 			}

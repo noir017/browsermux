@@ -161,7 +161,7 @@ mcp:
 | `ant_page_wait` | 等待元素状态、URL 变化或加载完成 |
 | `ant_page_extract` | 抽取元素的文本、HTML 或属性 |
 | `ant_page_evaluate` | 在页面上下文里执行 JavaScript |
-| `ant_page_tabs` | 列出、新建、切换、关闭标签页 |
+| `ant_page_tabs` | 列出、新建、切换、关闭标签页，切换和关闭时用列表里的 `id` 指定 |
 | `ant_page_network` | 最近的网络请求，可按类型 / URL / 状态码过滤，按 id 取详情 |
 | `ant_page_console` | 最近的控制台消息和页面异常，可按级别过滤 |
 | `ant_page_release` | 释放常驻页面会话；别的客户端还在用时连接留着 |
@@ -180,7 +180,7 @@ e4 button "Sign in"
 
 - 编号（`e4`）可直接作为 `element` 传给 click / fill / press / select / hover / check /
   extract / wait；CSS、`text=`、`role=` 选择器照常可用
-- 编号在会话内有效，同一元素再次快照沿用原编号；页面跳转或元素被移除后报
+- 编号不会重复使用，同一元素再次快照沿用原编号；页面跳转或元素被移除后报
   `ref not found: e4 (...)`，需重新快照。元素被框架重新渲染时，若它的角色和名字
   在快照里唯一、现在仍唯一，会自动改绑到新元素
 - `query` 按关键词过滤（空格表示且，`|` 表示或），`limit` 控制行数，超出部分只报数量
@@ -295,6 +295,12 @@ e4 button "Sign in"
   再次调用页面工具会重新建立
 
 释放会话只是断开 CDP 连接，浏览器和页面本身不受影响。
+
+会话重新建立后，返回里会有 `newSession: true`（第一次建立时也有）。这时：
+
+- 每个客户端仍然在自己原来的标签页上，标签页的 `id` 也不变
+- 标签页的序号（`index`）可能变了，要重新列出才能用，否则报 `tab_stale`；一直用 `id` 就不受影响
+- 之前快照里的元素编号失效，要重新快照；网络和控制台记录从头开始
 
 页面工具依赖本地 automation runtime（Node + playwright-core），
 与自动化脚本共用同一套运行时，首次使用需要在 `设置 > 自动化支持` 中完成安装。

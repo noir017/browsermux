@@ -152,6 +152,14 @@ func TestPageFailureClassification(t *testing.T) {
 			retryable: false,
 		},
 		{
+			name:      "stale tab",
+			raw:       "tab not found: index 0 (tab numbers changed after reconnecting; list the tabs first)",
+			wantCode:  "tab_stale",
+			wantInMsg: "tab not found: index 0",
+			wantHint:  "用 id 指定",
+			retryable: false,
+		},
+		{
 			name:      "js stack is dropped",
 			raw:       "page.evaluate: Error: boom\n    at eval (eval at evaluate (:370:30), <anonymous>:1:15)\n    at UtilityScript.evaluate (<anonymous>:372:16)",
 			wantCode:  "page_error",

@@ -78,7 +78,7 @@ async function runPageSession(payload, chromium) {
   // 观测器从会话建立时就挂上，之后新开的标签页也会自动纳入采集。
   const observer = createPageObserver(context);
 
-  const tabs = createTabStore(context, connection.page);
+  const tabs = createTabStore(context, { firstPage: connection.page, rebuilt: payload.rebuilt === true });
   await tabs.restore(payload.clientTabs);
   // 指令串行执行，client 始终是当前这条指令的发起者。
   let client = null;
@@ -97,7 +97,7 @@ async function runPageSession(payload, chromium) {
     return { url: page.url(), title };
   };
 
-  const refs = createRefStore();
+  const refs = createRefStore(payload.firstRef);
 
   // 返回 Locator，或快照编号对应的 ElementHandle。两者在用到的动作上方法同名，
   // 差异（type / waitFor / extract all）在各动作里单独处理。
@@ -404,13 +404,17 @@ async function runPageSession(payload, chromium) {
 
     tabs: async (args) => {
       const op = String((args && args.op) || 'list').trim() || 'list';
-      const pages = tabs.live();
+      const describeTab = async (page) => ({
+        index: tabs.indexOf(client, page),
+        id: await tabs.idOf(page),
+        ...(await describePage(page)),
+      });
 
       if (op === 'list') {
         const active = tabs.pick(client);
         const items = [];
-        for (let i = 0; i < pages.length; i += 1) {
-          items.push({ index: i, active: pages[i] === active, ...(await describePage(pages[i])) });
+        for (const page of tabs.list(client)) {
+          items.push({ active: page === active, ...(await describeTab(page)) });
         }
         return { count: items.length, items };
       }
@@ -418,28 +422,27 @@ async function runPageSession(payload, chromium) {
       if (op === 'new') {
         const page = await context.newPage();
         tabs.use(client, page);
+        tabs.opened(client, page);
         const url = String((args && args.url) || '').trim();
         if (url) {
           await page.goto(url, { waitUntil: 'domcontentloaded', timeout: timeLeft() });
         }
-        return { index: tabs.live().indexOf(page), ...(await describePage(page)) };
-      }
-
-      const index = Number(args && args.index);
-      if (!Number.isFinite(index) || index < 0 || index >= pages.length) {
-        throw new Error(`tab index ${String(args && args.index)} is out of range (0-${pages.length - 1})`);
+        return { tab: await describeTab(page), count: tabs.live().length, ...(await describePage(page)) };
       }
 
       if (op === 'select') {
-        tabs.use(client, pages[index]);
-        await tabs.bringToFront(pages[index]);
-        return { index, ...(await describePage(pages[index])) };
+        const page = await tabs.find(client, args);
+        tabs.use(client, page);
+        await tabs.bringToFront(page);
+        return { tab: await describeTab(page), count: tabs.live().length, ...(await describePage(page)) };
       }
 
       if (op === 'close') {
-        const target = pages[index];
-        await target.close();
-        return { closed: index, count: tabs.live().length };
+        const page = await tabs.find(client, args);
+        const tab = await describeTab(page); // 关掉之后就取不到标题和地址了
+        await page.close();
+        tabs.closed(client, page);
+        return { tab, count: tabs.live().length };
       }
 
       throw new Error(`unsupported tabs op: ${op}`);
@@ -501,6 +504,9 @@ async function runPageSession(payload, chromium) {
   // 指令串行执行：同一个 page 上并发操作没有意义，且回包顺序会乱。
   let queue = Promise.resolve();
 
+  // 随每条响应带回，由 Go 侧存着，会话重建时再交回来。
+  const position = async () => ({ tab: await tabs.idOf(client.page), nextRef: refs.next() });
+
   const handleLine = async (line) => {
     const trimmed = line.trim();
     if (!trimmed) {
@@ -533,10 +539,10 @@ async function runPageSession(payload, chromium) {
     client = tabs.client(command.client);
     try {
       const result = await runAction(action, handler, isPlainObject(command.args) ? command.args : {}, command.timeoutMs);
-      await emit({ id, ok: true, result: toSerializable(result), tab: await tabs.idOf(client.page) });
+      await emit({ id, ok: true, result: toSerializable(result), ...(await position()) });
     } catch (error) {
       const message = error && error.message ? error.message : String(error);
-      await emit({ id, ok: false, error: message, tab: await tabs.idOf(client.page) });
+      await emit({ id, ok: false, error: message, ...(await position()) });
     } finally {
       await refs.release();
     }

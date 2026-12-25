@@ -80,7 +80,13 @@ type PageStepResult struct {
 	Result map[string]any `json:"result,omitempty"`
 	Error  string         `json:"error,omitempty"`
 
-	tab string // 执行后这个客户端的当前标签页
+	position pagePosition
+}
+
+// pagePosition 是执行后的位置，会话重建时要交还给 Node 侧。
+type pagePosition struct {
+	Tab     string `json:"tab,omitempty"`     // 这个客户端的当前标签页
+	NextRef int64  `json:"nextRef,omitempty"` // 下一个元素编号
 }
 
 // sessionProcess 抽象常驻进程的读写与终止。
@@ -136,7 +142,7 @@ type sessionEnvelope struct {
 	Reason  string         `json:"reason,omitempty"`
 	Session map[string]any `json:"session,omitempty"`
 	Page    map[string]any `json:"page,omitempty"`
-	Tab     string         `json:"tab,omitempty"`
+	pagePosition
 }
 
 // pageSessionPayload 是启动常驻会话时写给 Node 的 payload。
@@ -149,8 +155,7 @@ type pageSessionPayload struct {
 	LaunchAuthValue  string         `json:"launchAuthValue,omitempty"`
 	ArtifactDir      string         `json:"artifactDir,omitempty"`
 	ConnectTimeoutMs int64          `json:"connectTimeoutMs,omitempty"`
-	// ClientTabs 是上一个会话留下的：客户端 -> 标签页的 targetId。
-	ClientTabs map[string]string `json:"clientTabs,omitempty"`
+	pageHandover
 }
 
 func marshalCommand(id int64, cmd PageCommand, timeout time.Duration) ([]byte, error) {

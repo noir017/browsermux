@@ -46,7 +46,7 @@ func (m *Manager) RunPageCommands(ctx context.Context, req PageCommandRequest) (
 		return PageCommandResult{}, fmt.Errorf("自动化运行时尚未就绪")
 	}
 
-	m.pageClients.touch(profileID, req.Client, "")
+	m.pageClients.touch(profileID, req.Client, pagePosition{})
 	session, reused, err := m.acquirePageSession(state, req)
 	if err != nil {
 		return PageCommandResult{}, err
@@ -92,7 +92,7 @@ func (m *Manager) RunPageCommands(ctx context.Context, req PageCommandRequest) (
 			return result, nil
 		}
 
-		m.pageClients.touch(profileID, req.Client, step.tab)
+		m.pageClients.touch(profileID, req.Client, step.position)
 		result.Results = append(result.Results, step)
 		if !step.OK {
 			// 指令级失败不代表会话坏了，但后续指令通常依赖前一步的结果，继续跑没有意义。
@@ -204,7 +204,7 @@ func (m *Manager) spawnPageSession(state RuntimeState, req PageCommandRequest) (
 		ArtifactDir:      strings.TrimSpace(req.ArtifactDir),
 	}
 	payload.ConnectTimeoutMs = pageSessionReadyTimeout.Milliseconds()
-	payload.ClientTabs = m.pageClients.tabs(strings.TrimSpace(req.ProfileID))
+	payload.pageHandover = m.pageClients.handover(strings.TrimSpace(req.ProfileID))
 
 	payloadPath, err := m.writePageSessionPayload(payload)
 	if err != nil {

@@ -76,11 +76,11 @@ func (s *pageSession) call(ctx context.Context, command PageCommand, timeout tim
 
 	s.lastUsed = time.Now()
 	return PageStepResult{
-		Action: action,
-		OK:     envelope.OK,
-		Result: envelope.Result,
-		Error:  envelope.Error,
-		tab:    envelope.Tab,
+		Action:   action,
+		OK:       envelope.OK,
+		Result:   envelope.Result,
+		Error:    envelope.Error,
+		position: envelope.pagePosition,
 	}, nil
 }
 

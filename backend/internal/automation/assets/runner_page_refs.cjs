@@ -1,6 +1,6 @@
 // 紧凑快照与元素编号。
 //
-// 快照每个可交互元素一行：`e12 button "Submit"`。编号在会话内递增、不复用，
+// 快照每个可交互元素一行：`e12 button "Submit"`。编号递增、不复用，
 // 同一个元素再次出现时沿用旧编号。
 //
 // 编号表放在页面里一个不挂到 window 的对象上（evaluateHandle 返回的句柄持有它），
@@ -352,8 +352,9 @@ function refNotFound(ref, why) {
 }
 
 // 每个页面会话一个。编号表按 frame 存句柄，ref → 句柄记录它属于哪份文档。
-function createRefStore() {
-  let nextRef = 1;
+// 会话重建后从 firstRef 接着往下编，客户端手里的旧编号不会指到别的元素。
+function createRefStore(firstRef) {
+  let nextRef = Number(firstRef) > 1 ? Math.floor(Number(firstRef)) : 1;
   const registries = new WeakMap();
   const owners = new Map();
   let held = [];
@@ -383,6 +384,8 @@ function createRefStore() {
   };
 
   return {
+    next: () => nextRef,
+
     async snapshot(page, options) {
       const limit = clampLimit(options && options.limit);
       const query = String((options && options.query) || '').trim();

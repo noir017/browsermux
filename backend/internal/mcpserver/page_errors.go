@@ -108,6 +108,8 @@ func classifyPageError(raw string) string {
 	switch {
 	case strings.HasPrefix(lower, "ref not found:"):
 		return "ref_stale"
+	case strings.HasPrefix(lower, "tab not found:"):
+		return "tab_stale"
 	case strings.HasPrefix(raw, "操作没有执行"):
 		return "not_executed"
 	case strings.Contains(raw, "页面会话响应超时"):
@@ -169,6 +171,7 @@ var pageFailureHints = map[string]string{
 	"element_detached":       "页面已重新渲染，旧元素已脱离 DOM；重新 snapshot 后使用新的 selector",
 	"navigation_interrupted": "导航被新的跳转或页面关闭打断；等页面稳定后重试，必要时重新 goto",
 	"navigation_failed":      "导航没有完成；检查 URL、实例代理和网络连通性，确认后重试",
+	"tab_stale":              "标签页已经关闭，或编号已经变了；重新调用 ant_page_tabs 列出，再用 id 指定",
 	"not_executed":           "操作没有发给浏览器，可以直接重试；仍然失败时确认实例是否在运行",
 	"maybe_executed":         "操作已经开始但没等到结果，可能已经执行；先用 ant_page_snapshot 看页面现状再决定，不要直接重试",
 	"session_timeout":        "页面在超时内没有响应，操作可能已经执行；先用 ant_page_snapshot 看页面现状再决定，不要直接重试",
