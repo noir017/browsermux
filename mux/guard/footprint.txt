@@ -7,7 +7,7 @@
 5 backend/app_instance_launch_args.go
 6 backend/app_instance_process_control.go
 13 backend/app_instance_start.go
-1 backend/app_instance_start_execute.go
+6 backend/app_instance_start_execute.go
 1 backend/app_instance_start_prepare.go
 4 backend/app_instance_start_silent.go
 5 backend/app_launch_server_settings.go
