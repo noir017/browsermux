@@ -4,7 +4,7 @@
 
 ## P0
 
-- [ ] `ant_instance_update` 不再清空 MCP 没暴露的字段：MCP 的实例配置不含 fingerprintArgs、launchArgs、restoreLastSession，下层 `Manager.Update` 整体赋值，调一次 update 这三项就被清空。改为这三项从旧配置继承（工具描述里「整体替换」的语义对其余字段不变）。另外实例配置没有 proxyMode，动态/本地代理模式的实例经 MCP update 会报错或被改成固定代理，一并处理。补「update 不丢字段」测试。出处：backend/internal/mcpserver/tools_instance.go:233-255，backend/internal/browser/profile_update.go:31-32,51
+- [x] `ant_instance_update` 不再清空 MCP 没暴露的字段：MCP 的实例配置不含 fingerprintArgs、launchArgs、restoreLastSession，下层 `Manager.Update` 整体赋值，调一次 update 这三项就被清空。改为这三项从旧配置继承（工具描述里「整体替换」的语义对其余字段不变）。另外实例配置没有 proxyMode，动态/本地代理模式的实例经 MCP update 会报错或被改成固定代理，一并处理。补「update 不丢字段」测试。出处：backend/internal/mcpserver/tools_instance.go:233-255，backend/internal/browser/profile_update.go:31-32,51
 
 ## P1
 

@@ -36,7 +36,7 @@
 8 backend/internal/browser/profile_create.go
 4 backend/internal/browser/profile_defaults.go
 7 backend/internal/browser/profile_store.go
-6 backend/internal/browser/profile_update.go
+21 backend/internal/browser/profile_update.go
 12 backend/internal/browser/types.go
 10 backend/internal/config/config.go
 19 backend/internal/config/config_defaults.go

@@ -27,6 +27,7 @@ type fakeProvider struct {
 	lastRunRequest  automation.ScriptRunRequest
 	lastSelector    launchcode.LaunchSelector
 	lastPageRequest launchcode.PageRequest
+	lastUpdate      browser.ProfileInput
 
 	// pageResult 非空时覆盖 RunPageSteps 的默认成功返回。
 	pageResult *launchcode.PageResult
@@ -78,6 +79,7 @@ func (f *fakeProvider) CreateProfile(input browser.ProfileInput, requestedCode s
 }
 
 func (f *fakeProvider) UpdateProfile(profileID string, input browser.ProfileInput, requestedCode string) (*browser.Profile, string, error) {
+	f.lastUpdate = input
 	if f.failWith != nil {
 		return nil, "", f.failWith
 	}

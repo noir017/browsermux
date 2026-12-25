@@ -234,7 +234,7 @@ type InstanceConfig struct {
 	ProfileName   string   `json:"profileName" jsonschema:"实例名称"`
 	UserDataDir   string   `json:"userDataDir,omitempty" jsonschema:"用户数据目录，相对路径基于数据根目录；留空自动生成"`
 	CoreID        string   `json:"coreId,omitempty" jsonschema:"浏览器内核 ID，留空使用默认内核"`
-	ProxyID       string   `json:"proxyId,omitempty" jsonschema:"绑定的代理节点 ID"`
+	ProxyID       string   `json:"proxyId,omitempty" jsonschema:"绑定的代理节点 ID；更新使用动态代理或本地代理的实例时留空，保持原来的代理方式"`
 	GroupID       string   `json:"groupId,omitempty" jsonschema:"所属分组 ID"`
 	Tags          []string `json:"tags,omitempty" jsonschema:"标签"`
 	Keywords      []string `json:"keywords,omitempty" jsonschema:"检索关键字"`
@@ -254,6 +254,25 @@ func (c InstanceConfig) toProfileInput() browser.ProfileInput {
 	}
 }
 
+// inheritHiddenFields 把 InstanceConfig 里没有的字段从现有实例带过来，否则整体替换会把它们清空。
+func inheritHiddenFields(input *browser.ProfileInput, current *browser.Profile) {
+	input.FingerprintArgs = current.FingerprintArgs
+	input.LaunchArgs = current.LaunchArgs
+	input.RestoreLastSession = current.RestoreLastSession
+
+	// 动态代理、本地代理和只填了地址的固定代理都没有节点 ID：没有另选节点就保持原样。
+	// 原来绑了节点却没给的，不替用户决定，由下层报错。
+	mode := browser.NormalizeProxyMode(current.ProxyMode)
+	boundToNode := mode == browser.ProxyModeFixed && current.ProxyId != ""
+	otherNode := input.ProxyId != "" && input.ProxyId != current.ProxyId
+	if boundToNode || otherNode {
+		return
+	}
+	input.ProxyMode = mode
+	input.ProxyConfig = current.ProxyConfig
+	input.ProxyGroupName = current.ProxyGroupName
+}
+
 type createInstanceInput struct {
 	Config     InstanceConfig `json:"config" jsonschema:"实例配置"`
 	LaunchCode string         `json:"launchCode,omitempty" jsonschema:"自定义快捷启动码，留空自动分配"`
@@ -265,7 +284,7 @@ type createInstanceOutput struct {
 
 type updateInstanceInput struct {
 	Selector   Selector       `json:"selector" jsonschema:"要更新的实例"`
-	Config     InstanceConfig `json:"config" jsonschema:"新的实例配置。注意这是整体替换，未填写的字段会被清空"`
+	Config     InstanceConfig `json:"config" jsonschema:"新的实例配置。注意这是整体替换，未填写的字段会被清空；这里没有列出的配置（指纹参数、启动参数、代理模式等）保持不变"`
 	LaunchCode string         `json:"launchCode,omitempty" jsonschema:"自定义快捷启动码，留空保持不变"`
 }
 
@@ -305,7 +324,9 @@ func registerInstanceWriteTools(srv *mcp.Server, p InstanceProvider) {
 			return toolError(err), createInstanceOutput{}, nil
 		}
 
-		profile, launchCode, err := p.UpdateProfile(target.ProfileId, in.Config.toProfileInput(), strings.TrimSpace(in.LaunchCode))
+		input := in.Config.toProfileInput()
+		inheritHiddenFields(&input, target)
+		profile, launchCode, err := p.UpdateProfile(target.ProfileId, input, strings.TrimSpace(in.LaunchCode))
 		if err != nil {
 			return toolError(err), createInstanceOutput{}, nil
 		}

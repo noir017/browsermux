@@ -121,7 +121,7 @@ mcp:
 | `ant_instance_list` | 列出实例，可按标签、分组、关键字、运行状态过滤 |
 | `ant_instance_get` | 按 selector 查询单个实例的完整配置 |
 | `ant_instance_create` | 创建实例 |
-| `ant_instance_update` | 更新实例配置（整体替换，非增量合并） |
+| `ant_instance_update` | 更新实例配置（整体替换，非增量合并）；工具里没有的指纹参数、启动参数、恢复上次会话、动态/本地代理保持不变 |
 | `ant_instance_delete` | 删除实例，运行中的实例需先停止 |
 
 ### 运行时
