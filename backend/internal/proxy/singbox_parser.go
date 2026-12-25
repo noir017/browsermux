@@ -54,7 +54,7 @@ func BuildSingBoxOutbound(node string) (map[string]interface{}, error) {
 // parseHysteria2URI 解析 hysteria2:// URI
 // 格式: hysteria2://password@host:port?sni=xxx&insecure=1
 func parseHysteria2URI(node string) (map[string]interface{}, error) {
-	u, err := url.Parse(node)
+	u, err := ParseProxyURL(node)
 	if err != nil {
 		return nil, fmt.Errorf("hysteria2 URI 解析失败: %v", err)
 	}
@@ -113,7 +113,7 @@ func parseHysteria2URI(node string) (map[string]interface{}, error) {
 }
 
 func parseHysteriaURI(node string) (map[string]interface{}, error) {
-	u, err := url.Parse(node)
+	u, err := ParseProxyURL(node)
 	if err != nil {
 		return nil, fmt.Errorf("hysteria URI 解析失败: %v", err)
 	}
@@ -174,7 +174,7 @@ func parseHysteriaURI(node string) (map[string]interface{}, error) {
 }
 
 func parseAnyTLSURI(node string) (map[string]interface{}, error) {
-	u, err := url.Parse(node)
+	u, err := ParseProxyURL(node)
 	if err != nil {
 		return nil, fmt.Errorf("anytls URI 解析失败: %v", err)
 	}
@@ -436,7 +436,7 @@ func parseSingBoxServerPorts(raw string) string {
 }
 
 func parseTUICURI(node string) (map[string]interface{}, error) {
-	u, err := url.Parse(node)
+	u, err := ParseProxyURL(node)
 	if err != nil {
 		return nil, fmt.Errorf("tuic URI 解析失败: %v", err)
 	}

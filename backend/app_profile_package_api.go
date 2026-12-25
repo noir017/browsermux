@@ -44,6 +44,8 @@ type ProfilePackageExportResult struct {
 
 type ProfilePackageExportOptions struct {
 	PortableSessionPassword string `json:"portableSessionPassword,omitempty"`
+	// IncludeProxyCredentials 带上代理账号密码和订阅地址，必须同时设置密码。
+	IncludeProxyCredentials bool `json:"includeProxyCredentials,omitempty"`
 }
 
 type ProfilePackageImportResult struct {
@@ -140,6 +142,7 @@ type profilePackageContents struct {
 	Profiles               []browser.Profile
 	DatabaseSnapshot       *ProfilePackageDatabase
 	PortableSessionEntries map[string]*zip.File
+	ProxySecret            *zip.File
 }
 
 type profilePackageConflictMatch struct {
@@ -172,6 +175,9 @@ func (a *App) BrowserProfilePackageExportWithOptions(profileIds []string, option
 }
 
 func (a *App) browserProfilePackageExportWithOptions(profileIds []string, options ProfilePackageExportOptions) (ProfilePackageExportResult, error) {
+	if options.IncludeProxyCredentials && options.PortableSessionPassword == "" {
+		return ProfilePackageExportResult{}, fmt.Errorf("要带上代理账号和订阅地址，请先设置迁移密码")
+	}
 	a.maintenanceMu.Lock()
 	defer a.maintenanceMu.Unlock()
 
@@ -203,7 +209,7 @@ func (a *App) browserProfilePackageExportWithOptions(profileIds []string, option
 			return ProfilePackageExportResult{}, err
 		}
 	}
-	fileCount, portableSessionProfileCount, err := a.writeProfilePackageWithPortableSessions(savePath, profiles, portableSessionPassword)
+	fileCount, portableSessionProfileCount, err := a.writeProfilePackageWithPortableSessions(savePath, profiles, portableSessionPassword, options.IncludeProxyCredentials)
 	if err != nil {
 		return ProfilePackageExportResult{}, err
 	}
@@ -320,14 +326,27 @@ func (a *App) collectProfilesForPackage(profileIds []string) ([]browser.Profile,
 }
 
 func (a *App) writeProfilePackage(zipPath string, profiles []browser.Profile) (int, error) {
-	fileCount, _, err := a.writeProfilePackageWithPortableSessions(zipPath, profiles, "")
+	fileCount, _, err := a.writeProfilePackageWithPortableSessions(zipPath, profiles, "", true)
 	return fileCount, err
 }
 
-func (a *App) writeProfilePackageWithPortableSessions(zipPath string, profiles []browser.Profile, portableSessionPassword string) (int, int, error) {
+// includeProxies 决定是否带上代理账号和订阅地址；设了密码就加密，没有密码时（实例备份）和全量备份一样是明文。
+func (a *App) writeProfilePackageWithPortableSessions(zipPath string, profiles []browser.Profile, portableSessionPassword string, includeProxies bool) (int, int, error) {
 	databaseSnapshot, err := a.collectProfilePackageDatabase(profiles)
 	if err != nil {
 		return 0, 0, err
+	}
+	var sealedProxies []byte
+	if !includeProxies || portableSessionPassword != "" {
+		var secrets packageProxySecrets
+		profiles, secrets = stripPackageProxies(&databaseSnapshot, profiles)
+		if includeProxies {
+			if sealedProxies, err = sealPackageProxies(secrets, portableSessionPassword); err != nil {
+				return 0, 0, err
+			}
+		} else {
+			databaseSnapshot.Warnings = append(databaseSnapshot.Warnings, packageDroppedProxyWarnings(secrets, profiles)...)
+		}
 	}
 	var portableSessions map[string][]CookieInfo
 	if portableSessionPassword != "" {
@@ -437,6 +456,16 @@ func (a *App) writeProfilePackageWithPortableSessions(zipPath string, profiles [
 			fileCount++
 			portableSessionProfileCount++
 		}
+		if len(sealedProxies) > 0 {
+			writer, err := zipWriter.Create(packageProxySecretPath)
+			if err != nil {
+				return err
+			}
+			if _, err := writer.Write(sealedProxies); err != nil {
+				return err
+			}
+			fileCount++
+		}
 		return nil
 	}()
 
@@ -525,6 +554,7 @@ func openProfilePackageContents(zipPath string) (*profilePackageContents, error)
 		portableEntries[profileID] = file
 	}
 	contents.PortableSessionEntries = portableEntries
+	contents.ProxySecret = findPackageProxySecret(reader.File)
 	completed = true
 	return contents, nil
 }
@@ -555,7 +585,7 @@ func (a *App) prepareProfilePackageImportFromPath(zipPath string) (ProfilePackag
 		CanOverwrite:                canOverwrite,
 		Profiles:                    profiles,
 		Conflicts:                   conflicts,
-		PortableSessionAvailable:    len(contents.PortableSessionEntries) > 0,
+		PortableSessionAvailable:    len(contents.PortableSessionEntries) > 0 || contents.ProxySecret != nil,
 		PortableSessionProfileCount: len(contents.PortableSessionEntries),
 		Message:                     profilePackageImportPreviewMessage(profiles, conflicts),
 	}, nil
@@ -697,6 +727,9 @@ func (a *App) importProfilePackageFromPathWithModeAndPortableSession(zipPath str
 	}
 	if a.browserMgr == nil {
 		return ProfilePackageImportResult{}, fmt.Errorf("浏览器管理器未初始化")
+	}
+	if err := contents.unlockProxies(portableSessionPassword); err != nil {
+		return ProfilePackageImportResult{}, err
 	}
 	portableSessions := make(map[string][]CookieInfo, len(contents.PortableSessionEntries))
 	portableSessionWarnings := make([]string, 0)

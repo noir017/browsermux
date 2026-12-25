@@ -124,14 +124,13 @@ func runBrowserPageProbe(proxyId string, client *http.Client, cfg BrowserPagePro
 			bytesRead, readErr := io.Copy(io.Discard, resp.Body)
 			mu.Lock()
 			defer mu.Unlock()
-			if readErr != nil || resp.StatusCode >= http.StatusBadRequest {
+			if readErr == nil {
+				readErr = checkProbeStatus(targetURL, resp.StatusCode)
+			}
+			if readErr != nil {
 				failed++
 				if firstError == "" {
-					if readErr != nil {
-						firstError = readErr.Error()
-					} else {
-						firstError = resp.Status
-					}
+					firstError = readErr.Error()
 				}
 				return
 			}

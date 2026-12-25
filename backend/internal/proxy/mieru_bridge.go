@@ -52,6 +52,7 @@ type MieruBridge struct {
 	Running    bool
 	Stopping   bool
 	RefCount   int
+	Lease      uint64
 	LastUsedAt time.Time
 	ExitDone   chan struct{}
 	exitOnce   sync.Once
@@ -296,14 +297,14 @@ func (m *MieruManager) AcquireBridge(proxyConfig string, proxies []config.Browse
 }
 
 // ReleaseBridge 释放桥接引用。
-func (m *MieruManager) ReleaseBridge(key string) {
+func (m *MieruManager) ReleaseBridge(key string, lease ...uint64) {
 	key = strings.TrimSpace(key)
 	if m == nil || key == "" {
 		return
 	}
 	m.mu.Lock()
 	bridge, ok := m.Bridges[key]
-	if !ok || bridge == nil {
+	if !ok || bridge == nil || bridgeLeaseReleased(bridge.Lease, lease) {
 		m.mu.Unlock()
 		return
 	}
@@ -559,6 +560,7 @@ func (m *MieruManager) launchBridgeOnPort(ctx context.Context, log *logger.Logge
 		Pid:        cmd.Process.Pid,
 		Running:    true,
 		LastUsedAt: time.Now(),
+		Lease:      nextBridgeLease(),
 		ExitDone:   make(chan struct{}),
 	}
 	go bridge.startExitWatcher()
@@ -598,7 +600,7 @@ func (b *MieruBridge) exitErr() error {
 
 func (m *MieruManager) writeClientConfig(key string, clientConfig map[string]interface{}) (string, error) {
 	baseDir := m.resolveWorkdir(key)
-	if err := os.MkdirAll(baseDir, 0o755); err != nil {
+	if err := makePrivateDir(baseDir); err != nil {
 		return "", err
 	}
 	data, err := json.MarshalIndent(clientConfig, "", "  ")
@@ -606,7 +608,7 @@ func (m *MieruManager) writeClientConfig(key string, clientConfig map[string]int
 		return "", err
 	}
 	cfgPath := filepath.Join(baseDir, "client.json")
-	if err := os.WriteFile(cfgPath, data, 0o600); err != nil {
+	if err := writePrivateFile(cfgPath, data); err != nil {
 		return "", err
 	}
 	return cfgPath, nil

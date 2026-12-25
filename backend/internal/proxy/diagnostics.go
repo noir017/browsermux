@@ -351,7 +351,7 @@ func sanitizeDiagnosticValue(value interface{}) interface{} {
 
 func isSensitiveDiagnosticKey(key string) bool {
 	key = strings.ToLower(strings.TrimSpace(key))
-	return strings.Contains(key, "password") || strings.Contains(key, "passwd") || strings.Contains(key, "private") || strings.Contains(key, "token") || strings.Contains(key, "auth")
+	return strings.Contains(key, "password") || strings.Contains(key, "passwd") || strings.Contains(key, "private") || strings.Contains(key, "token") || strings.Contains(key, "auth") || isSecretNodeKey(key)
 }
 
 func maskProxyConfig(src string) string {
@@ -359,9 +359,12 @@ func maskProxyConfig(src string) string {
 	if src == "" {
 		return ""
 	}
+	if masked, handled := maskNonURLConfig(src); handled {
+		return masked
+	}
 	parsed, err := url.Parse(src)
-	if err != nil || parsed.Scheme == "" {
-		return src
+	if err != nil {
+		return strings.SplitN(src, "://", 2)[0] + "://" + maskedValue
 	}
 	if parsed.User != nil {
 		username := parsed.User.Username()

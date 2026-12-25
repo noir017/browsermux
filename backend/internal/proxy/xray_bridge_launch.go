@@ -104,7 +104,9 @@ func (m *XrayManager) ensureBridgeContext(ctx context.Context, proxyConfig strin
 	if err := ctx.Err(); err != nil {
 		return "", "", err
 	}
-	if socksURL, reused := m.tryReuseBridge(key, pin); reused {
+	if socksURL, reused, err := m.reuseOrWaitBridge(ctx, key, pin); err != nil {
+		return "", "", err
+	} else if reused {
 		log.Info("复用 xray 桥接进程", logger.F("engine", "xray"), logger.F("key", key), logger.F("socks_url", socksURL))
 		return socksURL, key, nil
 	}
@@ -204,6 +206,11 @@ func (m *XrayManager) launchBridgeAttemptContext(ctx context.Context, log *logge
 			return "", nil, err
 		}
 	}
+	releasePort, err := m.reservePort(key, port)
+	if err != nil {
+		return "", nil, &xrayLaunchError{err: err, retryable: preferredPort <= 0}
+	}
+	defer releasePort()
 	cfgPath, err := m.buildRuntimeConfigWithRoute(key, outbounds, routes, port, dnsServers)
 	if err != nil {
 		log.Error("xray 配置生成失败", logger.F("error", err))
@@ -250,6 +257,7 @@ func (m *XrayManager) launchBridgeAttemptContext(ctx context.Context, log *logge
 		Outbounds:  cloneInterfaceSlice(outbounds),
 		Routes:     cloneInterfaceSlice(routes),
 		DNSServers: dnsServers,
+		Lease:      nextBridgeLease(),
 	}
 	bridge.startExitWatcher()
 	log.Info("xray 内核进程已启动", logger.F("engine", "xray"), logger.F("key", key), logger.F("pid", bridge.Pid), logger.F("port", bridge.Port), logger.F("attempt", attempt))
@@ -458,6 +466,9 @@ func (m *XrayManager) waitBridgeSocksReadyContext(ctx context.Context, bridge *X
 	}()
 	select {
 	case err := <-ready:
+		if err == nil && exitedAfterReady(bridge.ExitDone) {
+			return fmt.Errorf("xray 进程提前退出，端口 %d 上应答的是别的程序", bridge.Port)
+		}
 		return err
 	case <-bridge.ExitDone:
 		if err := bridge.exitErr(); err != nil {

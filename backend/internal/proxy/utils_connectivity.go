@@ -3,6 +3,7 @@ package proxy
 import (
 	"context"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"strings"
@@ -127,11 +128,14 @@ func TestRealConnectivityWithRuntimeConfig(
 			lastErr = err
 			continue
 		}
+		body, _ := io.ReadAll(io.LimitReader(resp.Body, 64*1024))
 		_ = resp.Body.Close()
-		if isSpeedTestSuccessStatus(resp.StatusCode) {
+		if lastErr = checkProbeStatus(targetURL, resp.StatusCode); lastErr == nil {
+			lastErr = checkProbeBody(targetURL, body)
+		}
+		if lastErr == nil {
 			return TestResult{ProxyId: proxyId, Ok: true, LatencyMs: latency, Engine: engine}
 		}
-		lastErr = fmt.Errorf("HTTP %d", resp.StatusCode)
 	}
 
 	if lastErr != nil {

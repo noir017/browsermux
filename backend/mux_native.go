@@ -273,7 +273,7 @@ func (a *App) muxStartNative(input browserStartInput, profile *BrowserProfile, s
 	case <-time.After(muxNativeSettle):
 	}
 	a.markProfileLastLaunchArgsLocked(profile, args)
-	a.markProfileRunningLocked(profile.ProfileId, profile, cmd, cmd.Process.Pid, 0, false, "")
+	a.markProfileRunningLocked(profile.ProfileId, profile, cmd, cmd.Process.Pid, 0, false, profile.ProxyBindError)
 	a.setBrowserProcessMonitorLocked(profile.ProfileId, monitor)
 	a.bindProfileProxyBridge(profile.ProfileId, bridge)
 	a.muxSaveNativeRun(profile, item, launch)
@@ -328,7 +328,8 @@ func nativeProfileUsesProxy(profile *BrowserProfile) bool {
 		return value == "" || strings.EqualFold(value, direct)
 	}
 	return !isDirect(profile.ProxyId, temporaryDirectProxyID) || !isDirect(profile.ProxyConfig, "direct://") ||
-		strings.TrimSpace(profile.ProxyGroupName) != ""
+		strings.TrimSpace(profile.ProxyGroupName) != "" ||
+		strings.TrimSpace(profile.ProxyBindError) != "" // 选过的代理被删除了，还没有重新选择
 }
 
 // muxOpenNativeWindow 在已经打开的本机浏览器里打开网址。

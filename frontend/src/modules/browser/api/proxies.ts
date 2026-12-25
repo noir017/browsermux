@@ -52,6 +52,8 @@ export interface ClashImportURLResult {
   proxyCount: number
   dnsServers?: string
   suggestedGroup?: string
+  /** 协议 → 格式不支持、没有导入的节点数 */
+  skipped?: Record<string, number>
 }
 
 function sleep(ms: number): Promise<void> {
@@ -247,7 +249,10 @@ export async function fetchClashImportFromURL(targetURL: string, proxyId = ''): 
 export async function saveBrowserProxies(proxies: BrowserProxy[]): Promise<boolean> {
   const bindings: any = await getBindings()
   if (bindings?.SaveBrowserProxies) {
-    await bindings.SaveBrowserProxies(proxies)
+    // 桌面版失败时给的是字符串，转成 Error，各处的提示才能显示原因。
+    await bindings.SaveBrowserProxies(proxies).catch((error: unknown) => {
+      throw error instanceof Error ? error : new Error(String(error))
+    })
     return true
   }
   setMockProxies(proxies)

@@ -127,7 +127,7 @@ func (m *Manager) downloadAndExtractCore(ctx context.Context, coreInput CoreInpu
 			if proxyURL, pErr := url.Parse(proxyConfig); pErr == nil {
 				transport.Proxy = http.ProxyURL(proxyURL)
 			} else {
-				sendEvent("error", 0, "代理地址解析失败: "+pErr.Error())
+				sendEvent("error", 0, "代理地址格式不对，账号或密码里有特殊字符时要先转义")
 				return
 			}
 		}

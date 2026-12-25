@@ -10,6 +10,7 @@ import { DataDirModal } from "./mux/dataDir/DataDirModal";
 import { NotesModal } from "./mux/notes/NotesModal";
 import { AskModal } from "./mux/notes/AskModal";
 import { DatabaseReplacedModal } from "./mux/database/DatabaseReplacedModal";
+import { ProxyNotices } from "./mux/proxy/ProxyNotices";
 import { useNotificationStore } from "./store/notificationStore";
 import { useBackupStore } from "./store/backupStore";
 import { installWailsOperationLogger } from "./utils/wailsOperationLogger";
@@ -396,6 +397,7 @@ function App() {
         <DataDirModal />
         <NotesModal />
         <AskModal />
+        <ProxyNotices />
         <Suspense fallback={null}>
           {quickLaunchOpen ? (
             <QuickLaunchModal

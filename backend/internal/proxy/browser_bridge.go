@@ -2,7 +2,6 @@ package proxy
 
 import (
 	"fmt"
-	"net/url"
 	"strconv"
 	"strings"
 )
@@ -53,7 +52,7 @@ func parseDirectProxyBridgeSpec(src string) (*directProxyBridgeSpec, error) {
 		return nil, nil
 	}
 
-	parsed, err := url.Parse(raw)
+	parsed, err := ParseProxyURL(raw)
 	if err != nil {
 		return nil, fmt.Errorf("代理地址解析失败: %w", err)
 	}

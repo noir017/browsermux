@@ -30,4 +30,4 @@
 - [ ] 自动化脚本导入补 HTTP/MCP 入口（仅开启鉴权时暴露），复用现有 ImportText/Remote/Git 方法：无头部署现在只能经桌面 UI 导入。出处：backend/automation_script_import_entry.go:26-114
 - [ ] `ant_instance_delete` 描述写明是进回收站（目录在启动时或手动清理回收站时才删），考虑加 purge 参数。出处：backend/internal/browser/profile_delete.go:12，backend/app_startup.go:211
 - [ ] 自动化运行时在启动后后台预热，未就绪时返回可重试提示，而不是「该能力在当前运行环境不可用」。出处：backend/app_launchcode_page.go:198，backend/internal/mcpserver/result.go:59-60
-- [ ] 文档：CHANGELOG.md:10 页面工具数改为 16 个并补快照编号、network、console；#59/#65 的变更日志改写到 docs/changelogs/<版本>.md；README 补 `/cdp/<实例>/` 入口；AGENTS.md:32 引用的 docs/proxy-connector-stacks.md 不存在（上游遗留）。
+- [ ] 文档：CHANGELOG.md:10 页面工具数改为 16 个并补快照编号、network、console；#59/#65 的变更日志改写到 docs/changelogs/<版本>.md；README 补 `/cdp/<实例>/` 入口。

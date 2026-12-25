@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"net/http"
-	"net/url"
 	"strings"
 	"time"
 
@@ -113,15 +112,16 @@ func buildProbeHTTPClientContext(
 		if err != nil {
 			return nil, nil, fmt.Errorf("mieru 桥接启动失败: %w", err)
 		}
+		lease := mieruMgr.BridgeLease(key, socks5Addr)
 		client, err := buildSocks5HTTPClient(strings.TrimPrefix(socks5Addr, "socks5://"), timeout)
 		if err != nil {
-			mieruMgr.ReleaseBridge(key)
+			mieruMgr.ReleaseBridge(key, lease)
 			mieruMgr.ReclaimBridgeIfIdle(key)
 			return nil, nil, err
 		}
 		return client, func() {
 			client.CloseIdleConnections()
-			mieruMgr.ReleaseBridge(key)
+			mieruMgr.ReleaseBridge(key, lease)
 			mieruMgr.ReclaimBridgeIfIdle(key)
 		}, nil
 	case ProxyKernelMihomo:
@@ -132,15 +132,16 @@ func buildProbeHTTPClientContext(
 		if err != nil {
 			return nil, nil, fmt.Errorf("Mihomo 桥接启动失败: %w", err)
 		}
+		lease := clashMgr.BridgeLease(key, proxyAddr)
 		client, err := buildHTTPProxyClient(proxyAddr, timeout)
 		if err != nil {
-			clashMgr.ReleaseNodeBridge(key)
+			clashMgr.ReleaseNodeBridge(key, lease)
 			clashMgr.ReclaimBridgeIfIdle(key)
 			return nil, nil, err
 		}
 		return client, func() {
 			client.CloseIdleConnections()
-			clashMgr.ReleaseNodeBridge(key)
+			clashMgr.ReleaseNodeBridge(key, lease)
 			clashMgr.ReclaimBridgeIfIdle(key)
 		}, nil
 	case ProxyKernelSingBox:
@@ -151,15 +152,16 @@ func buildProbeHTTPClientContext(
 		if err != nil {
 			return nil, nil, fmt.Errorf("sing-box 桥接启动失败: %w", err)
 		}
+		lease := singboxMgr.BridgeLease(key, socks5Addr)
 		client, err := buildSocks5HTTPClient(strings.TrimPrefix(socks5Addr, "socks5://"), timeout)
 		if err != nil {
-			singboxMgr.ReleaseBridge(key)
+			singboxMgr.ReleaseBridge(key, lease)
 			singboxMgr.ReclaimBridgeIfIdle(key)
 			return nil, nil, err
 		}
 		return client, func() {
 			client.CloseIdleConnections()
-			singboxMgr.ReleaseBridge(key)
+			singboxMgr.ReleaseBridge(key, lease)
 			singboxMgr.ReclaimBridgeIfIdle(key)
 		}, nil
 	case ProxyKernelXray:
@@ -170,15 +172,16 @@ func buildProbeHTTPClientContext(
 		if err != nil {
 			return nil, nil, fmt.Errorf("xray 桥接启动失败: %w", err)
 		}
+		lease := xrayMgr.BridgeLease(key, socks5Addr)
 		client, err := buildSocks5HTTPClient(strings.TrimPrefix(socks5Addr, "socks5://"), timeout)
 		if err != nil {
-			xrayMgr.ReleaseBridge(key)
+			xrayMgr.ReleaseBridge(key, lease)
 			xrayMgr.ReclaimBridgeIfIdle(key)
 			return nil, nil, err
 		}
 		return client, func() {
 			client.CloseIdleConnections()
-			xrayMgr.ReleaseBridge(key)
+			xrayMgr.ReleaseBridge(key, lease)
 			xrayMgr.ReclaimBridgeIfIdle(key)
 		}, nil
 	default:
@@ -225,7 +228,7 @@ func buildProxyHTTPClientContext(
 	l := strings.ToLower(strings.TrimSpace(src))
 	if resolution.Kernel == ProxyKernelNative || l == "" || l == "direct://" {
 		if strings.HasPrefix(l, "socks5://") {
-			u, err := url.Parse(src)
+			u, err := ParseProxyURL(src)
 			if err != nil {
 				return nil, fmt.Errorf("SOCKS5 地址解析失败: %w", err)
 			}
@@ -245,7 +248,7 @@ func buildProxyHTTPClientContext(
 			return &http.Client{Transport: &http.Transport{DialContext: contextDialer.DialContext}, Timeout: timeout}, nil
 		}
 		if strings.HasPrefix(l, "http://") || strings.HasPrefix(l, "https://") {
-			proxyURL, err := url.Parse(src)
+			proxyURL, err := ParseProxyURL(src)
 			if err != nil {
 				return nil, fmt.Errorf("代理地址解析失败: %w", err)
 			}
@@ -309,7 +312,7 @@ func buildProxyHTTPClientContext(
 }
 
 func buildHTTPProxyClient(proxyAddr string, timeout time.Duration) (*http.Client, error) {
-	proxyURL, err := url.Parse(proxyAddr)
+	proxyURL, err := ParseProxyURL(proxyAddr)
 	if err != nil {
 		return nil, fmt.Errorf("HTTP 代理地址解析失败: %w", err)
 	}

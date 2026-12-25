@@ -90,9 +90,9 @@ func BindProfileToProxy(profile *Profile, proxy Proxy, syncProxyConfig bool) boo
 		profile.ProxyBindName = proxyName
 		changed = true
 	}
-	// 重新绑定成功后清理失效错误态，避免前端一直显示"代理已失效"。
-	if profile.ProxyBindError != "" {
-		profile.ProxyBindError = ""
+	// 重新绑定成功后清理失效错误态，避免前端一直显示"代理已失效"；节点已不在订阅里的保留标记。
+	if notice := MissingProxyNotice(proxy); profile.ProxyBindError != notice {
+		profile.ProxyBindError = notice
 		changed = true
 	}
 	if changed {
@@ -184,14 +184,6 @@ func matchProxyBySnapshot(profile *Profile, proxies []Proxy, allowConfigFallback
 		}
 	}
 
-	if nameKey != "" {
-		if hit, ok := uniqueProxyMatch(proxies, func(item Proxy) bool {
-			return normalizeProxyBindValue(item.ProxyName) == nameKey
-		}); ok {
-			return hit, true, "name"
-		}
-	}
-
 	if sourceIDKey != "" && cfgKey != "" {
 		if hit, ok := uniqueProxyMatch(proxies, func(item Proxy) bool {
 			return normalizeProxyBindValue(item.SourceID) == sourceIDKey &&
@@ -210,11 +202,30 @@ func matchProxyBySnapshot(profile *Profile, proxies []Proxy, allowConfigFallback
 		}
 	}
 
+	if nameKey != "" && cfgKey != "" {
+		if hit, ok := uniqueProxyMatch(proxies, func(item Proxy) bool {
+			return normalizeProxyBindValue(item.ProxyName) == nameKey &&
+				normalizeProxyBindValue(item.ProxyConfig) == cfgKey
+		}); ok {
+			return hit, true, "name+config"
+		}
+	}
+
 	if allowConfigFallback && cfgKey != "" {
 		if hit, ok := uniqueProxyMatch(proxies, func(item Proxy) bool {
 			return normalizeProxyBindValue(item.ProxyConfig) == cfgKey
 		}); ok {
 			return hit, true, "config"
+		}
+	}
+
+	// 只有名字相同时，不能保证还是原来的出口。只恢复手动添加、绑定已清理过的节点重新导入这一种情况。
+	if nameKey != "" && cfgKey == "" && sourceIDKey == "" && sourceURLKey == "" {
+		if hit, ok := uniqueProxyMatch(proxies, func(item Proxy) bool {
+			return normalizeProxyBindValue(item.ProxyName) == nameKey &&
+				strings.TrimSpace(item.SourceID) == "" && strings.TrimSpace(item.SourceURL) == ""
+		}); ok {
+			return hit, true, "name"
 		}
 	}
 

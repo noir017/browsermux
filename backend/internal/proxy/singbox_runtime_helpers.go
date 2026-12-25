@@ -81,7 +81,7 @@ func (m *SingBoxManager) resolveBinary() (string, error) {
 
 func (m *SingBoxManager) buildConfig(key string, outbound map[string]interface{}, port int, dnsServers string) (string, error) {
 	baseDir := m.resolveWorkdir(key)
-	if err := os.MkdirAll(baseDir, 0755); err != nil {
+	if err := makePrivateDir(baseDir); err != nil {
 		return "", err
 	}
 
@@ -136,7 +136,7 @@ func (m *SingBoxManager) buildConfig(key string, outbound map[string]interface{}
 	}
 
 	cfgPath := filepath.Join(baseDir, "singbox-config.json")
-	if err := os.WriteFile(cfgPath, data, 0644); err != nil {
+	if err := writePrivateFile(cfgPath, data); err != nil {
 		return "", err
 	}
 	return cfgPath, nil
