@@ -77,6 +77,17 @@ func TestRealNativeBrowser(t *testing.T) {
 	if err != nil || !slices.ContainsFunc(cookies, func(cookie CookieInfo) bool { return cookie.Name == "work" }) {
 		t.Errorf("读取 Cookie: %+v, %v", cookies, err)
 	}
+
+	// 退出程序时浏览器继续开着，重新打开程序后认得它，也还是只操作选定的用户。
+	pid := profile.Pid
+	app = reopenApp(t, app)
+	profile = app.browserMgr.Profiles[profile.ProfileId]
+	if !profile.Running || profile.Pid != pid || !profile.DebugReady {
+		t.Fatalf("应当认出还开着的浏览器: %+v", profile)
+	}
+	if got := urls(); !slices.Contains(got, "data:text/html,work") || slices.ContainsFunc(got, func(url string) bool { return strings.Contains(url, "personal") }) {
+		t.Errorf("认回来之后只应看到选定用户的标签页: %q", got)
+	}
 	if _, err := app.BrowserInstanceStop(profile.ProfileId); err != nil {
 		t.Fatal(err)
 	}

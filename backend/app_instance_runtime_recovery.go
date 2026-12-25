@@ -28,6 +28,7 @@ func (a *App) recoverBrowserRuntimeStates() {
 		recovered++
 	}
 	a.browserMgr.Mutex.Unlock()
+	a.muxRecoverNative()
 
 	if recovered > 0 {
 		logger.New("Browser").Info("已恢复保留中的浏览器实例状态", logger.F("count", recovered))

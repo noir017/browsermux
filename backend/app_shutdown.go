@@ -81,7 +81,7 @@ func ShouldBlockClose(a *App, ctx context.Context) bool {
 	if a.isQuitRequested() {
 		return false
 	}
-	if !platformSupportsTrayCloseFlow() {
+	if !platformSupportsTrayCloseFlow() && len(a.NativeClosedOnQuit()) == 0 {
 		return false
 	}
 	a.emitRuntimeEventWithContext(ctx, "app:request-close")

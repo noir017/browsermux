@@ -68,7 +68,7 @@ func Run(cb Callbacks) {
 		})
 
 		mQuit.Click(func() {
-			systray.Quit()
+			// 托盘留到程序真正退出时再关：退出前可能要先问用户，取消后还要用它。
 			if cb.OnQuit != nil {
 				cb.OnQuit()
 			}

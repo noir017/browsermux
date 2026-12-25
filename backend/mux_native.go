@@ -251,6 +251,7 @@ func (a *App) muxStartNative(input browserStartInput, profile *BrowserProfile, s
 	cmd := exec.Command(path, args...)
 	cmd.Env = env
 	cmd.Dir, _ = os.UserHomeDir()
+	native.Detach(cmd)
 	fail := func(err error) (*BrowserProfile, error) {
 		err = fmt.Errorf("实例启动失败：%w", err)
 		profile.LastError = err.Error()
@@ -274,6 +275,7 @@ func (a *App) muxStartNative(input browserStartInput, profile *BrowserProfile, s
 	a.markProfileRunningLocked(profile.ProfileId, profile, cmd, cmd.Process.Pid, 0, false, "")
 	a.setBrowserProcessMonitorLocked(profile.ProfileId, monitor)
 	a.bindProfileProxyBridge(profile.ProfileId, bridge)
+	a.muxSaveNativeRun(profile, item, launch)
 	logger.New("Browser").Info("打开本机浏览器", logger.F("profile_id", profile.ProfileId), logger.F("browser", item.ID), logger.F("pid", cmd.Process.Pid), logger.F("proxy", launch.ProxyServer))
 	a.emitBrowserInstanceStarted(profile, false)
 	go a.waitBrowserProcess(profile.ProfileId, monitor)

@@ -80,8 +80,8 @@ func openTestScope(t *testing.T) (scope *Scope, base string) {
 
 func TestScopeIdentifiesUserWhenAnotherOpenedFirst(t *testing.T) {
 	scope, base := openTestScope(t)
-	if scope.user != "ctx-Profile 1" {
-		t.Errorf("认成了别的用户: %q", scope.user)
+	if scope.User() != "ctx-Profile 1" {
+		t.Errorf("认成了别的用户: %q", scope.User())
 	}
 	response, err := http.Get("http://" + base + "/json/list")
 	if err != nil {

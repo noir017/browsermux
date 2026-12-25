@@ -2,6 +2,7 @@ package backend
 
 import (
 	"ant-chrome/backend/internal/logger"
+	"ant-chrome/mux/native"
 	"errors"
 	"fmt"
 	"os/exec"
@@ -18,6 +19,7 @@ func (a *App) startBrowserProfileWithPlan(input browserStartInput, plan *browser
 	cmd := exec.Command(plan.chromeBinaryPath, plan.args...)
 	cmd.Dir = filepath.Dir(plan.chromeBinaryPath)
 	cmd.Env = plan.processEnv
+	native.Detach(cmd)
 
 	monitor, err := newBrowserProcessMonitor(cmd)
 	if err != nil {

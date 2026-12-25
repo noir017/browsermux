@@ -8,9 +8,11 @@
 package kerneltest
 
 import (
+	"crypto/rand"
 	"encoding/json"
 	"fmt"
 	"maps"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -122,10 +124,12 @@ func run(args []string) error {
 		_, _ = file.Write(append(line, '\n'))
 		_ = file.Close()
 	}
-	port, user, urls := "", "Default", []string{}
+	port, dataDir, user, urls := "", "", "Default", []string{}
 	for _, arg := range args {
 		if value, ok := strings.CutPrefix(arg, "--remote-debugging-port="); ok {
 			port = value
+		} else if value, ok := strings.CutPrefix(arg, "--user-data-dir="); ok {
+			dataDir = value
 		} else if value, ok := strings.CutPrefix(arg, "--profile-directory="); ok {
 			user = value
 		} else if !strings.HasPrefix(arg, "-") {
@@ -152,6 +156,13 @@ func run(args []string) error {
 			return err
 		}
 		defer os.Remove(running)
+	}
+	if dataDir != "" {
+		release, err := lock(dataDir)
+		if err != nil {
+			return err
+		}
+		defer release()
 	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("/open", func(w http.ResponseWriter, r *http.Request) {
@@ -192,6 +203,40 @@ func run(args []string) error {
 	case <-f.done:
 		return nil
 	}
+}
+
+// lock 和真实浏览器一样，在数据目录里留下进程号、这次运行的随机数和一个能连上的套接字。
+// 套接字放在别处，因为路径太长时不能监听。
+func lock(dataDir string) (release func(), err error) {
+	dir, err := os.MkdirTemp("", "fake")
+	if err != nil {
+		return nil, err
+	}
+	socket := filepath.Join(dir, "s")
+	listener, err := net.Listen("unix", socket)
+	if err != nil {
+		return nil, err
+	}
+	links := map[string]string{
+		"SingletonLock": fmt.Sprintf("my-pc-%d", os.Getpid()), "SingletonCookie": rand.Text(), "SingletonSocket": socket,
+	}
+	release = func() {
+		for name := range links {
+			_ = os.Remove(filepath.Join(dataDir, name))
+		}
+		_ = listener.Close()
+		_ = os.RemoveAll(dir)
+	}
+	_ = os.MkdirAll(dataDir, 0o755)
+	for name, target := range links {
+		path := filepath.Join(dataDir, name)
+		_ = os.Remove(path)
+		if err := os.Symlink(target, path); err != nil {
+			release()
+			return nil, err
+		}
+	}
+	return release, nil
 }
 
 func (f *fake) create(address, user string) string {

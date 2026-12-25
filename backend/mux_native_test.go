@@ -19,10 +19,12 @@ import (
 )
 
 // 模拟平时打开的浏览器：一直运行，收到关闭请求后正常退出。带网址时转交给已有窗口，自己退出。
+// 开着的时候和真实浏览器一样，在数据目录里留下进程号和这次运行的随机数。
 const dailyBrowserScript = `#!/bin/sh
 echo "open $*" >>"$HOME/daily.log"
 case "$*" in *https://*) exit 0 ;; esac
-trap 'echo closed >>"$HOME/daily.log"; exit 0' TERM
+cd "$HOME/.config/google-chrome" && ln -s "my-pc-$$" SingletonLock && ln -s "run-$$" SingletonCookie
+trap 'rm -f SingletonLock SingletonCookie; echo closed >>"$HOME/daily.log"; exit 0' TERM
 while :; do sleep 0.05; done
 `
 
@@ -291,28 +293,6 @@ func TestNativeProfileThroughProxy(t *testing.T) {
 	}
 	if _, err := app.BrowserInstanceStop(profile.ProfileId); err != nil {
 		t.Fatal(err)
-	}
-	assertUntouched(t, dataDir, before)
-}
-
-// 用户平时使用的浏览器只请求退出，做法和点“停止”一样。
-func TestShutdownAsksNativeBrowserToClose(t *testing.T) {
-	app, dataDir, bin := newNativeTestApp(t)
-	log := installDailyBrowser(t, bin)
-	before := snapshotDir(t, dataDir)
-	profile, err := app.NativeProfileCreate("chrome", "Default", false)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := app.BrowserInstanceStart(profile.ProfileId); err != nil {
-		t.Fatal(err)
-	}
-	app.stopTrackedBrowserProcesses()
-	if !strings.HasSuffix(log(), "closed\n") {
-		t.Errorf("应当请求浏览器正常退出: %q", log())
-	}
-	if profile.Running {
-		t.Errorf("退出后的状态: %+v", profile)
 	}
 	assertUntouched(t, dataDir, before)
 }

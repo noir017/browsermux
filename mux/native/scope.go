@@ -51,15 +51,26 @@ type Scope struct {
 	done    chan struct{}
 	browser *cdpClient
 	user    string
+	ready   chan struct{} // 关闭之后 user 不再改变
 	opening sync.Mutex
 }
 
 // OpenScope 开始准备端口并立即返回，准备好之前连不上。浏览器退出后端口自动关闭。
 func OpenScope(options ScopeOptions) *Scope {
 	ctx, cancel := context.WithCancel(context.Background())
-	scope := &Scope{options: options, ctx: ctx, cancel: cancel, done: make(chan struct{}), user: options.User}
+	scope := &Scope{options: options, ctx: ctx, cancel: cancel, done: make(chan struct{}), ready: make(chan struct{}), user: options.User}
 	go scope.run()
 	return scope
+}
+
+// User 返回选定用户在浏览器这次运行里的编号，还没有确认时为空。
+func (s *Scope) User() string {
+	select {
+	case <-s.ready:
+		return s.user
+	default:
+		return ""
+	}
 }
 
 // Close 关闭端口和上面的连接，返回时已经连不上。不影响浏览器。
@@ -83,6 +94,7 @@ func (s *Scope) run() {
 		}
 		return
 	}
+	close(s.ready)
 	if s.options.Ready != nil {
 		s.options.Ready(s.user, err)
 	}

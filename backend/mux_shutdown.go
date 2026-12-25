@@ -16,6 +16,8 @@ import (
 //
 // Chromium 隔几十秒才把 Cookie 写进磁盘，强行结束会丢掉刚登录的状态，所以先请它自己退出。
 // 所有实例同时处理，加起来不超过 10 秒：docker stop 默认只等 10 秒，之后会连浏览器一起强行结束。
+//
+// 用户平时使用的浏览器继续开着，走了本机代理桥接的除外，见 mux_native_run.go。
 var (
 	muxShutdownCloseWait = 6 * time.Second
 	muxShutdownTermWait  = 1500 * time.Millisecond
@@ -76,6 +78,10 @@ func (a *App) muxTakeOpenBrowsers() []muxOpenBrowser {
 func (a *App) muxCloseBrowser(browser muxOpenBrowser) {
 	log := logger.New("Browser")
 	if native.Owns(browser.cmd) {
+		if !a.nativeUsesBridge(browser.profileID) {
+			log.Info("退出程序，本机浏览器继续开着", logger.F("profile_id", browser.profileID))
+			return
+		}
 		if err := a.stopProcessCmd(browser.cmd); err != nil {
 			log.Warn("退出程序时本机浏览器没有关闭", logger.F("profile_id", browser.profileID), logger.F("error", err.Error()))
 		}

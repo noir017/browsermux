@@ -25,10 +25,11 @@ func (a *App) muxStartControlledNative(input browserStartInput, profile *Browser
 	path, args, env := item.Build(launch)
 	readyTimeout, stableWindow := a.browserStartTimingSettings()
 	attempts := browserStartAttemptCount()
-	scope := openNativeScope(profile.ProfileId, item, launch, port)
+	scope := openNativeScope(profile.ProfileId, item, launch, port, "")
 	defer func() {
 		if profile.Running {
 			a.mux.nativeScopes.Store(profile.Pid, scope)
+			a.muxSaveNativeRun(profile, item, launch)
 		} else {
 			scope.Close()
 		}
@@ -54,9 +55,9 @@ func nextTwoPorts() (first, second int, err error) {
 }
 
 // openNativeScope 在 port 上准备只看得到这个用户的调试端口。
-func openNativeScope(profileID string, item native.Browser, launch native.Launch, port int) *native.Scope {
+func openNativeScope(profileID string, item native.Browser, launch native.Launch, port int, user string) *native.Scope {
 	return native.OpenScope(native.ScopeOptions{
-		BrowserPort: launch.DebugPort, Port: port,
+		BrowserPort: launch.DebugPort, Port: port, User: user,
 		Open: func(url string) error { return openNativeURLs(item, launch, []string{url}) },
 		Ready: func(_ string, err error) {
 			if err != nil {
@@ -85,6 +86,7 @@ func openNativeURLs(item native.Browser, launch native.Launch, urls []string) er
 	path, args, env := item.Build(native.Launch{UserDir: launch.UserDir, URLs: urls, ProxyServer: launch.ProxyServer})
 	cmd := exec.Command(path, args...)
 	cmd.Env = env
+	native.Detach(cmd)
 	if err := cmd.Start(); err != nil {
 		return fmt.Errorf("%s", describeChromeProcessStartError(path, err))
 	}
