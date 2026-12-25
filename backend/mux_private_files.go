@@ -37,6 +37,10 @@ func (a *App) tightenPrivateFiles() {
 	if database := strings.TrimSpace(a.config.Database.SQLite.Path); database != "" {
 		database = a.resolveAppPath(database)
 		paths = append(paths, database, database+"-wal", database+"-shm")
+		for _, pattern := range []string{database + ".broken-*", a.resolveAppPath("data/db-backups/app-*")} {
+			copies, _ := filepath.Glob(pattern) // 升级前的备份和换下来的坏库
+			paths = append(paths, copies...)
+		}
 	}
 	if logFile := strings.TrimSpace(a.config.Logging.FilePath); logFile != "" {
 		logFile = a.resolveAppPath(logFile)

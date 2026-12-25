@@ -42,7 +42,9 @@ func TestMuxCleanupCoversEveryConnector(t *testing.T) {
 	app.mieruMgr.Bridges["k2"] = &proxy.MieruBridge{NodeKey: "k2", Running: true, RefCount: 1}
 	instance := stale("data", "实例数据")
 
-	modes := map[string]os.FileMode{"config.yaml": 0o600, "data/app.db": 0o600, "data/logs/app.log": 0o600, "data/logs/app-2026-12-01.log": 0o600, "proxies.yaml": 0o640}
+	modes := map[string]os.FileMode{"config.yaml": 0o600, "data/app.db": 0o600, "data/logs/app.log": 0o600, "data/logs/app-2026-12-01.log": 0o600, "proxies.yaml": 0o640,
+		// 升级前的备份和换下来的坏库，内容和数据库一样
+		"data/db-backups/app-pre-migrate-20261226.db": 0o600, "data/app.db.broken-20261226": 0o600}
 	for name := range modes {
 		path := filepath.Join(root, name)
 		_ = os.MkdirAll(filepath.Dir(path), 0o755)
