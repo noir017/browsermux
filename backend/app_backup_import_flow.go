@@ -146,6 +146,7 @@ func (a *App) backupImportFromPathLocked(zipPath string) (map[string]interface{}
 		message = fmt.Sprintf("导入完成（部分成功）：成功 %d 个模块，异常 %d 个模块", successCount, failedCount)
 	}
 	a.backupEmitImportProgress("done", 100, message)
+	a.muxNotify("备份已导入", stats.Notes)
 
 	return map[string]interface{}{
 		"cancelled":        false,

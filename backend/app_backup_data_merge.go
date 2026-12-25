@@ -197,6 +197,9 @@ func (a *App) backupMergeDatabaseFromSource(srcDBPath string, incomingCfg *confi
 	if err != nil {
 		return nil, err
 	}
+	if err := muxMapNativeProfiles(tx, mappings); err != nil {
+		return nil, err
+	}
 	if err := backupInstallImportReferenceMapTables(tx, mappings); err != nil {
 		return nil, err
 	}
@@ -419,6 +422,9 @@ WHERE NOT EXISTS (
 	}
 
 	if err := a.backupNormalizeImportedDatabasePaths(tx, incomingCfg, mappings); err != nil {
+		return nil, err
+	}
+	if err := muxMergeBackup(tx, stats); err != nil {
 		return nil, err
 	}
 

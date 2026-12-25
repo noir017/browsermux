@@ -9,6 +9,7 @@ type backupMergeStats struct {
 	Imported  int
 	Skipped   int
 	Conflicts int
+	Notes     []string // 导入完成后要告诉用户的事
 }
 
 type backupImportIssue struct {

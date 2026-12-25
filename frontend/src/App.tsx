@@ -7,6 +7,7 @@ import { AlertCircle } from "lucide-react";
 import { AppRoutes } from "./routes/AppRoutes";
 import { lazyNamed } from "./routes/lazyNamed";
 import { DataDirModal } from "./mux/dataDir/DataDirModal";
+import { NotesModal } from "./mux/notes/NotesModal";
 import { DatabaseReplacedModal } from "./mux/database/DatabaseReplacedModal";
 import { useNotificationStore } from "./store/notificationStore";
 import { useBackupStore } from "./store/backupStore";
@@ -392,6 +393,7 @@ function App() {
         <CloseConfirmModal />
         <DatabaseReplacedModal />
         <DataDirModal />
+        <NotesModal />
         <Suspense fallback={null}>
           {quickLaunchOpen ? (
             <QuickLaunchModal
