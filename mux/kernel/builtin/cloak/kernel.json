@@ -39,6 +39,7 @@
   ],
   "fingerprint": {
     "mode": "rules",
+    "marker": "fingerprint-platform",
     "seed": {
       "min": 10000,
       "max": 99999
@@ -49,17 +50,19 @@
         "--fingerprint-locale"
       ],
       "timezone": [
-        "--timezone",
-        "--fingerprint-timezone"
+        "--fingerprint-timezone",
+        "--timezone"
       ],
       "deviceMemory": [
         "--fingerprint-device-memory"
       ],
       "webglVendor": [
-        "--fingerprint-gpu-vendor"
+        "--fingerprint-gpu-vendor",
+        "--fingerprint-webgl-vendor"
       ],
       "webglRenderer": [
-        "--fingerprint-gpu-renderer"
+        "--fingerprint-gpu-renderer",
+        "--fingerprint-webgl-renderer"
       ]
     },
     "args": [
@@ -84,6 +87,7 @@
       {"name": "--fingerprint-allow-3p-cookies", "label": "第三方 Cookie", "hint": "146 没有这个参数，需要更新的版本"},
       {"name": "--fingerprint-sapi-voices", "label": "语音合成列表", "hint": "146 没有这个参数，需要更新的版本"},
       {"name": "--license-through-proxy", "label": "授权验证走代理", "hint": "146 没有这个参数，需要更新的版本"},
+      {"name": "--fingerprint-max-touch-points", "label": "触控点", "hint": "146 没有这个参数，需要更新的版本"},
       {"name": "--window-size", "label": "窗口大小"},
       {"name": "--lang", "label": "语言（Chromium 原生）"},
       {"name": "--accept-lang", "label": "Accept-Language（Chromium 原生）"},
@@ -91,17 +95,17 @@
       {"name": "--disable-non-proxied-udp", "label": "WebRTC", "action": "ignored", "hint": "实测 Cloak 146 默认就不建立 UDP 连接；要写明策略请用 --webrtc-ip-handling-policy=disable_non_proxied_udp"},
       {"name": "--disable-spoofing", "label": "排除伪装", "action": "ignored", "hint": "请改用 --fingerprint-noise=false"},
       {"name": "--disable-gpu-fingerprint", "label": "GPU 伪装开关", "action": "ignored", "hint": "请改用 --fingerprint-gpu-vendor 和 --fingerprint-gpu-renderer"},
-      {"name": "--timezone", "label": "时区", "action": "ignored", "hint": "请改用 --fingerprint-timezone"},
+      {"name": "--timezone", "label": "时区", "action": "rename", "to": "--fingerprint-timezone"},
       {"name": "--fingerprinting-canvas-image-data-noise", "label": "Canvas ImageData", "action": "ignored", "hint": "噪声由 --fingerprint 种子决定，用 --fingerprint-noise=false 整体关闭"},
       {"name": "--fingerprinting-client-rects-noise", "label": "ClientRects", "action": "ignored", "hint": "噪声由 --fingerprint 种子决定，用 --fingerprint-noise=false 整体关闭"},
       {"name": "--fingerprinting-canvas-measuretext-noise", "label": "Canvas MeasureText", "action": "ignored", "hint": "噪声由 --fingerprint 种子决定，用 --fingerprint-noise=false 整体关闭"},
       {"name": "--fingerprint-canvas-noise", "label": "Canvas ImageData", "action": "ignored", "hint": "噪声由 --fingerprint 种子决定，用 --fingerprint-noise=false 整体关闭"},
       {"name": "--fingerprint-client-rects-noise", "label": "ClientRects", "action": "ignored", "hint": "噪声由 --fingerprint 种子决定，用 --fingerprint-noise=false 整体关闭"},
       {"name": "--fingerprint-audio-noise", "label": "Audio", "action": "ignored", "hint": "噪声由 --fingerprint 种子决定，用 --fingerprint-noise=false 整体关闭"},
-      {"name": "--fingerprint-webgl-vendor", "label": "WebGL Vendor", "action": "ignored", "hint": "请改用 --fingerprint-gpu-vendor"},
-      {"name": "--fingerprint-webgl-renderer", "label": "WebGL Renderer", "action": "ignored", "hint": "请改用 --fingerprint-gpu-renderer"},
+      {"name": "--fingerprint-webgl-vendor", "label": "WebGL Vendor", "action": "rename", "to": "--fingerprint-gpu-vendor"},
+      {"name": "--fingerprint-webgl-renderer", "label": "WebGL Renderer", "action": "rename", "to": "--fingerprint-gpu-renderer"},
       {"name": "--fingerprint-color-depth", "label": "色深", "action": "ignored"},
-      {"name": "--fingerprint-touch-points", "label": "触控点", "action": "ignored"},
+      {"name": "--fingerprint-touch-points", "label": "触控点", "action": "ignored", "hint": "新版请改用 --fingerprint-max-touch-points，146 不支持"},
       {"name": "--fingerprint-do-not-track", "label": "Do Not Track", "action": "ignored"},
       {"name": "--fingerprint-media-devices", "label": "媒体设备", "action": "ignored"},
       {"name": "--fingerprint-font-list", "label": "字体", "action": "ignored"},

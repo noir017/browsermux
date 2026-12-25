@@ -578,6 +578,8 @@ export namespace backend {
 	    checked: boolean;
 	    checkedAt: string;
 	    results: BrowserCoreCapabilityOf[];
+	    fingerprintNote: string;
+	    suggestKernel: string;
 	
 	    static createFrom(source: any = {}) {
 	        return new BrowserCoreCapabilities(source);
@@ -591,6 +593,8 @@ export namespace backend {
 	        this.checked = source["checked"];
 	        this.checkedAt = source["checkedAt"];
 	        this.results = this.convertValues(source["results"], BrowserCoreCapabilityOf);
+	        this.fingerprintNote = source["fingerprintNote"];
+	        this.suggestKernel = source["suggestKernel"];
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {

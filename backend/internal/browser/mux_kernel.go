@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"ant-chrome/backend/internal/config"
@@ -58,10 +59,19 @@ func (m *Manager) muxCoreVersion(corePath string) (version string, handled bool)
 		return "", false
 	}
 	spec, handled, err := m.kernelByPath(corePath)
-	if err != nil || !handled {
-		return "", handled
+	if err != nil {
+		return "", true
 	}
-	return spec.DetectVersion(m.ResolveRelativePath(corePath)), true
+	dir := m.ResolveRelativePath(corePath)
+	if handled {
+		return spec.DetectVersion(dir), true
+	}
+	// 上游只读 manifest.json，而 fingerprint-chromium 官方的 Linux 包里没有它，读不出版本就会按旧版处理指纹参数。
+	spec, _ = kernel.Default().Get(kernel.FingerprintChromium)
+	return spec.DetectVersionWith(dir, func() string {
+		exe, _, _ := FindCoreExecutable(dir)
+		return exe
+	}), true
 }
 
 func (m *Manager) muxResolveExecutable(core Core) (exePath string, handled bool, err error) {
@@ -133,21 +143,73 @@ func (m *Manager) ValidateCorePathForBackend(corePath string, backend string) Co
 	return validateKernelDir(spec, m.ResolveRelativePath(corePath))
 }
 
-// DetectCoreBackend 推断内核目录的类型：先看目录名，再看只有哪种内核才认得里面的程序。
-// 都认不出时按默认内核处理，用户可以在内核管理里改。
+// DetectCoreBackend 推断内核目录的类型：先看目录名，再看程序里有没有改指纹的功能，最后看只有哪种内核才认得里面的程序。
+//
+// 都认不出时按通用 Chromium 处理，用户可以在内核管理里改。不能当成改过指纹的内核：
+// 那样真实指纹露出去了，界面上却显示一切正常。
 func DetectCoreBackend(dir string) string {
-	if spec, ok := kernel.Default().Detect(dir); ok {
-		return spec.ID
-	}
-	if _, _, ok := FindCoreExecutable(dir); ok {
-		return kernel.FingerprintChromium
-	}
-	for _, spec := range kernel.Default().List() {
-		if _, _, ok := spec.FindExecutable(dir); ok {
+	registry := kernel.Default()
+	if spec, ok := registry.Detect(dir); ok {
+		// 目录名可能只是凑巧，例如原版 Chromium 也常放在 chromium-<版本> 里。
+		if exe, _, found := spec.FindExecutable(dir); !found || spec.Evidence(exe) != kernel.EvidenceMissing {
 			return spec.ID
 		}
 	}
-	return kernel.FingerprintChromium
+	if exe, _, ok := FindCoreExecutable(dir); ok {
+		if spec, ok := registry.Get(kernel.FingerprintChromium); ok && spec.Evidence(exe) == kernel.EvidenceFound {
+			return spec.ID
+		}
+		return kernel.GenericChromium
+	}
+	for _, spec := range registry.List() {
+		if _, _, ok := spec.FindExecutable(dir); ok && spec.Fingerprint.Marker == "" {
+			return spec.ID
+		}
+	}
+	return kernel.GenericChromium
+}
+
+// FindAnyCoreExecutable 在还不知道类型时查找浏览器程序，所有内核的程序名都试一遍。
+func FindAnyCoreExecutable(dir string) (string, string, bool) {
+	if path, candidate, ok := FindCoreExecutable(dir); ok {
+		return path, candidate, true
+	}
+	for _, spec := range kernel.Default().List() {
+		if path, candidate, ok := spec.FindExecutable(dir); ok {
+			return path, candidate, true
+		}
+	}
+	return "", "", false
+}
+
+// AllCoreExecutableCandidates 返回所有内核的程序名，用来说明为什么没找到。
+func AllCoreExecutableCandidates() []string {
+	names := append([]string{}, CoreExecutableCandidates()...)
+	for _, spec := range kernel.Default().List() {
+		for _, name := range spec.Candidates() {
+			if !slices.Contains(names, name) {
+				names = append(names, name)
+			}
+		}
+	}
+	return names
+}
+
+// muxValidateDownloaded 校验刚解压的内核。重新下载时按已登记的类型校验，新下载时按里面的程序识别类型：
+// 解压用的是临时目录，不能按目录名猜。
+func (m *Manager) muxValidateDownloaded(coreId string, dir string) error {
+	backend := ""
+	if core, ok := m.GetCore(coreId); ok {
+		backend = core.CoreBackend
+	} else if _, _, ok := FindAnyCoreExecutable(dir); ok {
+		backend = DetectCoreBackend(dir)
+	} else {
+		return fmt.Errorf("解压后未找到当前平台可用的浏览器可执行文件（当前平台 %s，候选：%s），请检查压缩包内容！", CoreExecutablePlatform(), strings.Join(AllCoreExecutableCandidates(), ", "))
+	}
+	if result := m.ValidateCorePathForBackend(dir, backend); !result.Valid {
+		return fmt.Errorf("下载的内核不能用：%s", result.Message)
+	}
+	return nil
 }
 
 // MuxDetectedCore 给自动扫描到的内核补上类型和名称。

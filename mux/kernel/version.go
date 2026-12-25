@@ -19,10 +19,21 @@ const (
 	versionFailureTTL     = time.Minute
 )
 
-var versionPattern = regexp.MustCompile(`\d+(?:\.\d+){1,4}`)
+var (
+	versionPattern    = regexp.MustCompile(`\d+(?:\.\d+){1,4}`)
+	versionDirPattern = regexp.MustCompile(`^\d+\.\d+\.\d+\.\d+$`)
+)
 
 // DetectVersion 识别内核目录里的版本号，识别不出时返回空串。
 func (s *Spec) DetectVersion(dir string) string {
+	return s.DetectVersionWith(dir, func() string {
+		exe, _, _ := s.FindExecutable(dir)
+		return exe
+	})
+}
+
+// DetectVersionWith 与 DetectVersion 相同，但由调用方找程序：fingerprint-chromium 的程序名由上游决定，不在描述文件里。
+func (s *Spec) DetectVersionWith(dir string, findExecutable func() string) string {
 	if s == nil || strings.TrimSpace(dir) == "" {
 		return ""
 	}
@@ -34,12 +45,27 @@ func (s *Spec) DetectVersion(dir string) string {
 			return version
 		}
 	}
+	exe := findExecutable()
+	if exe == "" {
+		return ""
+	}
 	if s.Version.Command && goruntime.GOOS != "windows" {
-		if exe, _, ok := s.FindExecutable(dir); ok {
-			return versionByCommand(exe)
+		if version := versionByCommand(exe); version != "" {
+			return version
 		}
 	}
-	return ""
+	return versionBesideProgram(exe)
+}
+
+// versionBesideProgram 取程序旁边以版本号命名的目录，有多个时取最高的。安装到 Windows 里的 Chrome、Edge 这样存放。
+func versionBesideProgram(exe string) string {
+	best := ""
+	for _, name := range childDirNames(filepath.Dir(exe)) {
+		if versionDirPattern.MatchString(name) && (best == "" || CompareVersions(name, best) > 0) {
+			best = name
+		}
+	}
+	return best
 }
 
 func manifestVersion(dir string) string {

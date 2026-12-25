@@ -34,7 +34,7 @@ func TestRealKernels(t *testing.T) {
 }
 
 func testRealKernel(t *testing.T, id, coreDir string) {
-	root := t.TempDir()
+	root := realKernelRoot(t)
 	app := NewApp(root)
 	app.config = config.DefaultConfig()
 	app.config.Browser.DefaultStartURLs = []string{}
@@ -70,12 +70,22 @@ func testRealKernel(t *testing.T, id, coreDir string) {
 		}
 	}
 	t.Logf("%s %s 能力: %v", id, capabilities.Version, can)
+	// 自动识别靠程序里的标记，不启动浏览器；它的结论必须和实际换种子的结果一致。
+	core, _ := app.browserMgr.GetCore("k")
+	exe, err := app.browserMgr.ResolveCoreExecutable(core)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fingerprintChromium, _ := kernel.Default().Get(kernel.FingerprintChromium)
+	if evidence := fingerprintChromium.Evidence(exe); evidence == kernel.EvidenceUnknown || (evidence == kernel.EvidenceFound) != can["seed"] {
+		t.Errorf("程序里的标记 = %s，种子实际有效 = %v", evidence, can["seed"])
+	}
 
 	newProfile := func(name string) *BrowserProfile {
 		profile := &BrowserProfile{
 			ProfileId: name, ProfileName: name, CoreId: "k", UserDataDir: name, ProxyMode: browser.ProxyModeLocal, ProxyConfig: "direct://",
 			LaunchArgs:      append([]string{}, app.config.Browser.DefaultLaunchArgs...),
-			FingerprintArgs: []string{"--fingerprint-hardware-concurrency=12", "--fingerprint-platform=windows", "--lang=ja-JP", "--disable-non-proxied-udp"},
+			FingerprintArgs: []string{"--fingerprint-hardware-concurrency=12", "--fingerprint-platform=windows", "--timezone=America/Sao_Paulo", "--lang=ja-JP", "--disable-non-proxied-udp"},
 		}
 		app.browserMgr.Profiles[name] = profile
 		t.Cleanup(func() {
@@ -102,6 +112,9 @@ func testRealKernel(t *testing.T, id, coreDir string) {
 	}
 	if can["seed"] && (checked.Runtime.HardwareConcurrency != 12 || checked.Runtime.Platform != "Win32") {
 		t.Errorf("指纹参数没有生效: CPU=%d 平台=%s", checked.Runtime.HardwareConcurrency, checked.Runtime.Platform)
+	}
+	if can["seed"] && (checked.Runtime.Timezone != "America/Sao_Paulo" || checked.Expected.Timezone != "America/Sao_Paulo") {
+		t.Errorf("时区没有生效: 网页读到 %q，期望值 %q", checked.Runtime.Timezone, checked.Expected.Timezone)
 	}
 	if err := app.BrowserSetCookies(profile.ProfileId, []CookieInfo{{Name: "a", Value: "1", Domain: "example.com", Path: "/", Expires: 4102444800}}); err != nil {
 		t.Errorf("写入 Cookie: %v", err)

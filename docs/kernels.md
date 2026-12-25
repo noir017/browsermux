@@ -13,9 +13,15 @@
 
 描述文件在 [mux/kernel/builtin](../mux/kernel/builtin)。
 
+## 自动识别
+
+添加内核时不选类型，会先看目录名，再看程序文件里有没有改指纹的功能（描述文件里的 `fingerprint.marker`）。认不出的一律按 `chromium` 处理，也就是不能改指纹；认错了可以在「内核管理」里改。
+
+类型说能改指纹、程序里却没有这个功能时（例如以前把原版 Chrome 存成了 `fingerprint_chromium`），实例照常启动、参数不变，但内核管理、实例编辑页和启动后的提醒都会写明「没有改指纹」，内核管理里可以一键改成通用 Chromium。
+
 ## 能力检测
 
-新增、导入或下载内核后，程序会用临时用户目录在后台启动它一次（约 3 秒，无窗口），检测能不能接管、写 Cookie、加载插件、种子是否生效等。结果按版本保存，内核升级后会重新检测。「内核管理」里可以手动重新检测，也可以在命令行运行：
+新增、导入或下载内核后，程序会用临时用户目录在后台启动它一次（约 3 秒，无窗口），检测能不能接管、写 Cookie、加载插件、种子是否生效等。结果按版本保存；内核升级后，下次启动实例时会在后台重新检测一次。「内核管理」里可以手动重新检测，也可以在命令行运行：
 
 ```bash
 go run ./mux/cmd/kernelcheck -kernel clearcote -dir <内核目录>
@@ -47,15 +53,18 @@ go run ./mux/cmd/kernelcheck -kernel clearcote -dir <内核目录>
 | `aliases` | 其他写法 |
 | `executable` | 必填，按系统列出程序名，可以带子路径 |
 | `detect.dirName` | 目录名符合这个正则时自动识别为该内核 |
-| `version` | `dirName`：从目录名取版本，正则的第一个分组是版本号；`manifest`：读 `manifest.json` 或 `<版本>.manifest`；`command`：运行 `--version`（Windows 上不使用） |
+| `version` | `dirName`：从目录名取版本，正则的第一个分组是版本号；`manifest`：读 `manifest.json` 或 `<版本>.manifest`；`command`：运行 `--version`（Windows 上不使用）。都取不到时，用程序旁边以版本号命名的目录 |
 | `env` | 允许设置的环境变量前缀，例如 `["THORIUM_"]` |
 | `fingerprint.mode` | `rules`：按 `args` 处理；`none`：不能改指纹 |
 | `fingerprint.seed` | 自动生成种子的范围，例如 `{"min": 10000, "max": 99999}` |
 | `fingerprint.args` | 参数规则，见下 |
+| `fingerprint.marker` | 改过指纹的程序文件里必有的一段文字，用来确认类型没有选错，例如 `fingerprint-platform`。不写时以能力检测的「指纹种子」为准 |
 | `fingerprint.expect` | 检测页的期望值取自哪些参数 |
 | `adapter` | 适配器程序，见下 |
 
-参数规则：实例里保存的是统一写法（与 fingerprint-chromium 相同），启动时按规则转换。没有写明的参数原样传递，并在能力表里标为「未验证」。
+参数规则：实例里保存的是统一写法（与 fingerprint-chromium 相同），启动时按规则转换。没有写明的参数原样传递，并在能力表里标为「未验证」；只有 `--disable-non-proxied-udp` 会默认换成 Chromium 的标准写法 `--webrtc-ip-handling-policy=disable_non_proxied_udp`。
+
+WebRTC 默认会绕过代理直连，暴露真实 IP。所以不管哪种内核，走代理的实例启动时都会补上 `--webrtc-ip-handling-policy=disable_non_proxied_udp`；实例里自己写了 `--webrtc-ip-handling-policy` 的，以实例为准。
 
 ```json
 { "name": "--fingerprint-touch-points", "label": "触控点", "action": "rename", "to": "--fingerprint-max-touch-points" }

@@ -174,7 +174,7 @@ export function CoreManagementPage() {
 
   // 表格列定义
   const columns: TableColumn<CoreDisplayInfo>[] = [
-    { key: 'coreName', title: '内核名称', width: '190px', render: (val, record) => <KernelCell name={val as string} coreId={record.coreId} kernel={record.coreBackend} /> },
+    { key: 'coreName', title: '内核名称', width: '190px', render: (val, record) => <KernelCell name={val as string} coreId={record.coreId} kernel={record.coreBackend} onChanged={loadData} /> },
     { key: 'corePath', title: '内核路径', width: '180px' },
     {
       key: 'chromeVersion',

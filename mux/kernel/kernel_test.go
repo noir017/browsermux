@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 func mustGet(t *testing.T, id string) *Spec {
@@ -40,6 +41,7 @@ func TestParseRejectsInvalidSpecs(t *testing.T) {
 		"环境变量前缀过宽":        `{` + base + `,"env":["P"],"fingerprint":{"mode":"rules"}}`,
 		"改名没有目标":          `{` + base + `,"fingerprint":{"mode":"rules","args":[{"name":"--a","action":"rename"}]}}`,
 		"改名后又命中丢弃规则":      `{` + base + `,"fingerprint":{"mode":"rules","args":[{"name":"--a","action":"rename","to":"--b"},{"name":"--b","action":"drop"}]}}`,
+		"标记太短":            `{` + base + `,"fingerprint":{"mode":"rules","marker":"chrome"}}`,
 		"重复的规则":           `{` + base + `,"fingerprint":{"mode":"rules","args":[{"name":"--a"},{"name":"--A"}]}}`,
 		"版本正则没有分组":        `{` + base + `,"version":{"dirName":"^x"},"fingerprint":{"mode":"rules"}}`,
 		"未知的期望字段":         `{` + base + `,"fingerprint":{"mode":"rules","expect":{"nope":["--a"]}}}`,
@@ -245,6 +247,65 @@ func TestVersionSources(t *testing.T) {
 	}
 }
 
+// writeProgram 写一个和浏览器本体差不多大的文件，text 放在正好跨过读取分块的位置。
+func writeProgram(t *testing.T, path, text string) {
+	t.Helper()
+	writeExecutable(t, path, "x")
+	file, err := os.OpenFile(path, os.O_WRONLY, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer file.Close()
+	if err := file.Truncate(minProgramSize + 1); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := file.WriteAt([]byte(text), 1<<20-5); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestEvidence(t *testing.T) {
+	const marker = "fingerprint-platform"
+	spec := mustGet(t, FingerprintChromium)
+	root := t.TempDir()
+	at := func(parts ...string) string { return filepath.Join(append([]string{root}, parts...)...) }
+
+	writeProgram(t, at("real", "chrome"), marker)
+	writeProgram(t, at("plain", "chrome"), "fingerprint")
+	writeExecutable(t, at("script", "chrome"), "#!/bin/sh\nexec /opt/chrome \"$@\"\n")
+	// Windows 和 macOS 的主程序只是一个壳。
+	for name, text := range map[string]string{"win": marker, "win-plain": ""} {
+		writeExecutable(t, at(name, "chrome.exe"), "x")
+		writeProgram(t, at(name, "142.0.7444.175", "chrome.dll"), text)
+	}
+	writeExecutable(t, at("mac", "Chromium.app", "Contents", "MacOS", "Chromium"), "x")
+	writeProgram(t, at("mac", "Chromium.app", "Contents", "Frameworks", "Chromium Framework.framework", "Versions", "142.0.7444.175", "Chromium Framework"), marker)
+
+	for path, want := range map[string]Evidence{
+		at("real", "chrome"): EvidenceFound, at("plain", "chrome"): EvidenceMissing,
+		at("script", "chrome"): EvidenceUnknown, at("no-such-file"): EvidenceUnknown, "": EvidenceUnknown,
+		at("win", "chrome.exe"): EvidenceFound, at("win-plain", "chrome.exe"): EvidenceMissing,
+		at("mac", "Chromium.app", "Contents", "MacOS", "Chromium"): EvidenceFound,
+	} {
+		for range 2 { // 第二次走缓存，结论要一样
+			if got := spec.Evidence(path); got != want {
+				t.Errorf("%s = %s，应为 %s", strings.TrimPrefix(path, root), got, want)
+			}
+		}
+	}
+	if got := mustGet(t, GenericChromium).Evidence(at("plain", "chrome")); got != EvidenceUnknown {
+		t.Errorf("描述文件没有写标记时不下结论，实际 %s", got)
+	}
+	// 换了程序要重新判断。
+	writeProgram(t, at("plain", "chrome"), marker)
+	if err := os.Chtimes(at("plain", "chrome"), time.Now(), time.Now().Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if got := spec.Evidence(at("plain", "chrome")); got != EvidenceFound {
+		t.Errorf("换程序后仍用旧结论: %s", got)
+	}
+}
+
 func TestCompareVersions(t *testing.T) {
 	for _, item := range []struct {
 		left, right string
@@ -267,8 +328,12 @@ func TestAdaptArgsConvertsForEachKernel(t *testing.T) {
 	}
 	want := map[string][]string{
 		FingerprintChromium: input,
-		// 已有 Cloak 实例的命令行不能变。
-		"cloak": input,
+		// 不支持的参数原样保留，已有 Cloak 实例的命令行不变；时区例外，原来的写法 Cloak 不认，设了也不生效。
+		"cloak": {
+			"--user-data-dir=/data/a", "--proxy-server=http://127.0.0.1:1080", "--fingerprint=42",
+			"--disable-non-proxied-udp", "--fingerprint-touch-points=5", "--fingerprinting-canvas-image-data-noise",
+			"--fingerprint-timezone=Asia/Tokyo", "--lang=ja-JP", "https://example.com/?a=--fingerprint",
+		},
 		"clearcote": {
 			"--user-data-dir=/data/a", "--proxy-server=http://127.0.0.1:1080", "--fingerprint=42",
 			"--webrtc-ip-handling-policy=disable_non_proxied_udp", "--fingerprint-max-touch-points=5",
@@ -284,6 +349,130 @@ func TestAdaptArgsConvertsForEachKernel(t *testing.T) {
 		if got := mustGet(t, id).AdaptArgs(input); !reflect.DeepEqual(got, expected) {
 			t.Errorf("%s:\n实际 %q\n应为 %q", id, got, expected)
 		}
+	}
+}
+
+// docs/kernels.md 里的例子，没有提到任何 WebRTC 参数。
+const documentedKernel = `{"id":"thorium","name":"Thorium","executable":{"linux":["thorium"],"windows":["thorium.exe"],"darwin":["thorium"]},
+	"detect":{"dirName":"^thorium"},"version":{"command":true},"fingerprint":{"mode":"none"}}`
+
+func mustParse(t *testing.T, data string) *Spec {
+	t.Helper()
+	spec, err := Parse([]byte(data))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return spec
+}
+
+// 只有 fingerprint-chromium 的写法里有 --disable-non-proxied-udp，别的内核会直接忽略它。
+func TestNonProxiedUDPHasDefaultRule(t *testing.T) {
+	const args = `"executable":{"linux":["x"]},"fingerprint":{"mode":"rules","args":[`
+	for name, item := range map[string]struct{ spec, want string }{
+		"没有写规则":      {documentedKernel, "--webrtc-ip-handling-policy=disable_non_proxied_udp"},
+		"写了规则的以它为准":  {`{"id":"x","name":"X",` + args + `{"name":"--disable-non-proxied-udp","action":"rename","to":"--no-udp"}]}}`, "--no-udp"},
+		"内核不支持标准写法时": {`{"id":"x","name":"X",` + args + `{"name":"--webrtc-ip-handling-policy","action":"drop"}]}}`, "--disable-non-proxied-udp"},
+	} {
+		spec := mustParse(t, item.spec)
+		got := spec.AdaptArgs([]string{"--disable-non-proxied-udp"})
+		if !reflect.DeepEqual(got, []string{item.want}) || !reflect.DeepEqual(spec.AdaptArgs(got), got) {
+			t.Errorf("%s：实际 %q，应为 %q", name, got, item.want)
+		}
+	}
+	plan := mustParse(t, documentedKernel).PlanFingerprint([]string{"--disable-non-proxied-udp"}, "150.0.1", 1, true)
+	if row := rowFor(t, plan, "--disable-non-proxied-udp"); row.Status != "converted" || row.Capability != "WebRTC" {
+		t.Errorf("能力表应当说明参数换了写法: %+v", row)
+	}
+}
+
+// 走代理时 WebRTC 默认会直连，暴露真实 IP。不管是哪种内核、类型有没有选错，启动时都要有策略。
+func TestPrepareLaunchKeepsWebRTCInProxy(t *testing.T) {
+	const proxy, policy = "--proxy-server=socks5://127.0.0.1:1080", "--webrtc-ip-handling-policy=disable_non_proxied_udp"
+	specs := append(NewRegistry().List(), mustParse(t, documentedKernel))
+	for _, spec := range specs {
+		for name, item := range map[string]struct {
+			args []string
+			want bool
+		}{
+			"没写策略":     {[]string{proxy, "about:blank"}, true},
+			"写了通用参数":   {[]string{proxy, "--disable-non-proxied-udp"}, true},
+			"自动配置脚本":   {[]string{"--proxy-pac-url=http://127.0.0.1/p.pac"}, true},
+			"用户自己选了策略": {[]string{proxy, "--webrtc-ip-handling-policy=default"}, false},
+			"不走代理":     {[]string{"--no-proxy-server", "about:blank"}, false},
+		} {
+			input := slices.Clone(item.args)
+			launch, err := spec.PrepareLaunch("/k/chrome", input, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			count := 0
+			for _, arg := range launch.Args {
+				if arg == policy {
+					count++
+				}
+			}
+			if item.want && count != 1 || !item.want && count != 0 {
+				t.Errorf("%s，%s：启动参数 %q", spec.ID, name, launch.Args)
+			}
+			if !reflect.DeepEqual(input, item.args) {
+				t.Errorf("%s，%s：不能改动传入的参数", spec.ID, name)
+			}
+		}
+	}
+}
+
+// 界面和“按代理匹配”只会写通用写法，Cloak 不认，必须转换。
+func TestCloakConvertsTimezoneAndGPU(t *testing.T) {
+	spec := mustGet(t, "cloak")
+	const vendor, renderer = "Google Inc. (NVIDIA)", "ANGLE (NVIDIA, NVIDIA GeForce RTX 3060 Direct3D11 vs_5_0 ps_5_0, D3D11)"
+	input := []string{"--timezone=Asia/Tokyo", "--fingerprint-webgl-vendor=" + vendor, "--fingerprint-webgl-renderer=" + renderer}
+	want := []string{"--fingerprint-timezone=Asia/Tokyo", "--fingerprint-gpu-vendor=" + vendor, "--fingerprint-gpu-renderer=" + renderer}
+	if got := spec.AdaptArgs(input); !reflect.DeepEqual(got, want) {
+		t.Errorf("实际 %q，应为 %q", got, want)
+	}
+	if got := spec.DefaultArgs(input); !reflect.DeepEqual(got, input) {
+		t.Errorf("这些参数能生效，新实例的默认值应当保留: %q", got)
+	}
+	// 以前按提示手填过 Cloak 写法的实例，两种写法都在，以手填的为准，检测页的期望值也要一致。
+	both := []string{"--timezone=Asia/Tokyo", "--fingerprint-timezone=Asia/Seoul", "--fingerprint-webgl-vendor=A", "--fingerprint-gpu-vendor=B"}
+	if got := spec.AdaptArgs(both); !reflect.DeepEqual(got, []string{"--fingerprint-timezone=Asia/Seoul", "--fingerprint-gpu-vendor=B"}) {
+		t.Errorf("手填的 Cloak 写法应当优先: %q", got)
+	}
+	for field, want := range map[string]string{"timezone": "Asia/Seoul", "webglVendor": "B"} {
+		if got, _ := spec.ExpectedValue(field, both); got != want {
+			t.Errorf("%s 的期望值 = %q，应为 %q", field, got, want)
+		}
+	}
+	for field, want := range map[string]string{"timezone": "Asia/Tokyo", "webglVendor": vendor, "webglRenderer": renderer} {
+		if got, _ := spec.ExpectedValue(field, input); got != want {
+			t.Errorf("%s 的期望值 = %q，应为 %q", field, got, want)
+		}
+	}
+}
+
+// 以前 macOS 上的默认值写成 mac，没有一种内核认识，会露出本机的真实平台。旧值存在实例和配置里，启动时换掉。
+func TestLegacyMacPlatformValue(t *testing.T) {
+	for _, id := range []string{FingerprintChromium, "cloak", "clearcote"} {
+		spec := mustGet(t, id)
+		input := []string{"--fingerprint-platform=mac", "--fingerprint-brand=mac"}
+		launch, err := spec.PrepareLaunch("/k/chrome", input, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if want := []string{"--fingerprint-platform=macos", "--fingerprint-brand=mac"}; !reflect.DeepEqual(launch.Args, want) {
+			t.Errorf("%s：%q，应为 %q", id, launch.Args, want)
+		}
+		if input[0] != "--fingerprint-platform=mac" {
+			t.Error("不能改动传入的参数，它可能就是已保存的配置")
+		}
+		for _, arg := range []string{"--fingerprint-platform=macos", "--fingerprint-platform=windows", "--fingerprint-platform"} {
+			if got := spec.AdaptArgs([]string{arg}); !reflect.DeepEqual(got, []string{arg}) {
+				t.Errorf("%s：%s 变成了 %q", id, arg, got)
+			}
+		}
+	}
+	if plan := mustGet(t, "cloak").PlanFingerprint([]string{"--fingerprint=7", "--fingerprint-platform=Mac"}, "146.0.1", 1, true); !slices.Contains(plan.Args, "--fingerprint-platform=macos") {
+		t.Errorf("能力表里的启动参数应当和实际一致: %q", plan.Args)
 	}
 }
 
@@ -318,7 +507,7 @@ func TestDefaultArgsDropUnsupported(t *testing.T) {
 	defaults := []string{"--fingerprint-brand=Chrome", "--disable-non-proxied-udp", "--fingerprinting-client-rects-noise", "--timezone=Asia/Shanghai"}
 	for id, want := range map[string][]string{
 		FingerprintChromium: defaults,
-		"cloak":             {"--fingerprint-brand=Chrome"},
+		"cloak":             {"--fingerprint-brand=Chrome", "--timezone=Asia/Shanghai"},
 		"clearcote":         {"--fingerprint-brand=Chrome", "--disable-non-proxied-udp", "--timezone=Asia/Shanghai"},
 		"chromium":          {"--disable-non-proxied-udp"},
 	} {
@@ -359,8 +548,8 @@ func TestPlanFingerprintSeed(t *testing.T) {
 }
 
 func TestPlanFingerprintExplainsEachArg(t *testing.T) {
-	cloak := mustGet(t, "cloak").PlanFingerprint([]string{"--timezone=Asia/Shanghai", "--fingerprint-gpu-vendor=NVIDIA", "--fingerprint-new-thing=1"}, "146.0.1", 1, true)
-	if row := rowFor(t, cloak, "--timezone=Asia/Shanghai"); row.Status != "not_effective" || !strings.Contains(row.Note, "--fingerprint-timezone") || row.RuntimeArg == "" {
+	cloak := mustGet(t, "cloak").PlanFingerprint([]string{"--disable-spoofing=font", "--fingerprint-gpu-vendor=NVIDIA", "--fingerprint-new-thing=1"}, "146.0.1", 1, true)
+	if row := rowFor(t, cloak, "--disable-spoofing=font"); row.Status != "not_effective" || !strings.Contains(row.Note, "--fingerprint-noise") || row.RuntimeArg == "" {
 		t.Errorf("无效参数应说明替代写法并保持原样下发: %+v", row)
 	}
 	if row := rowFor(t, cloak, "--fingerprint-gpu-vendor=NVIDIA"); row.Status != "kept" {
@@ -378,6 +567,20 @@ func TestPlanFingerprintExplainsEachArg(t *testing.T) {
 	}
 	if len(clearcote.Warnings) != 2 {
 		t.Errorf("版本未知和存在无效参数都应提醒: %q", clearcote.Warnings)
+	}
+}
+
+// 说明要和真实内核一致：Clearcote 认识画布噪声参数，只是为了不改变已有实例的指纹才不传；Cloak 新版才有触控点参数。
+func TestKernelNotesMatchRealKernels(t *testing.T) {
+	const noise = "--fingerprinting-canvas-image-data-noise"
+	plan := mustGet(t, "clearcote").PlanFingerprint([]string{noise}, "151.0.1", 1, true)
+	if row := rowFor(t, plan, noise); row.Status != "removed" || strings.Contains(row.Note, "没有这个参数") || !strings.Contains(row.Note, "叠加") || slices.Contains(plan.Args, noise) {
+		t.Errorf("Clearcote 画布噪声: %+v", row)
+	}
+	const touch = "--fingerprint-max-touch-points=5"
+	plan = mustGet(t, "cloak").PlanFingerprint([]string{touch}, "146.0.1", 1, true)
+	if row := rowFor(t, plan, touch); row.Status != "kept" || !strings.Contains(row.Note, "146") || !slices.Contains(plan.Args, touch) {
+		t.Errorf("Cloak 触控点: %+v", row)
 	}
 }
 

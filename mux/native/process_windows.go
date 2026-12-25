@@ -8,7 +8,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"strconv"
 	"syscall"
 )
 
@@ -23,9 +22,8 @@ func (b Browser) InUse() bool {
 	return !errors.Is(err, fs.ErrNotExist)
 }
 
-// requestClose 相当于点窗口的关闭按钮，不带 /F。
 func requestClose(cmd *exec.Cmd) error {
-	kill := exec.Command("taskkill", "/PID", strconv.Itoa(cmd.Process.Pid), "/T")
+	kill := exec.Command("taskkill", taskkillArgs(cmd.Process.Pid)...)
 	kill.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
 	return kill.Run()
 }

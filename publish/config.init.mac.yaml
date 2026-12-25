@@ -40,7 +40,7 @@ browser:
   bridge_custom_dns: ""
   default_fingerprint_args:
     - --fingerprint-brand=Chrome
-    - --fingerprint-platform=mac
+    - --fingerprint-platform=macos
   default_launch_args:
     - --disable-sync
     - --no-first-run

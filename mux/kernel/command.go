@@ -31,7 +31,7 @@ func (s *Spec) PrepareLaunch(exe string, args, env []string) (Launch, error) {
 	if s == nil {
 		return launch, nil
 	}
-	launch.Args = s.AdaptArgs(args)
+	launch.Args = keepWebRTCInProxy(s.AdaptArgs(args))
 	overrides, _ := s.SanitizeEnv(env)
 	if len(s.Adapter) > 0 {
 		adapter, err := s.adapterPath()

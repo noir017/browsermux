@@ -11,7 +11,7 @@
 2 backend/app_backup_runtime.go
 1 backend/app_backup_scheduler.go
 9 backend/app_bridge_refs.go
-3 backend/app_browser_config_api.go
+11 backend/app_browser_config_api.go
 2 backend/app_browser_fingerprint_check.go
 7 backend/app_browser_fingerprint_matrix.go
 2 backend/app_browser_fingerprint_page.go
@@ -72,7 +72,7 @@
 3 backend/internal/browser/core_info.go
 6 backend/internal/browser/core_lookup.go
 42 backend/internal/browser/core_store.go
-2 backend/internal/browser/download_core_task.go
+7 backend/internal/browser/download_core_task.go
 11 backend/internal/browser/profile_create.go
 11 backend/internal/browser/profile_defaults.go
 2 backend/internal/browser/profile_delete.go
@@ -82,7 +82,7 @@
 33 backend/internal/browser/proxy_binding.go
 12 backend/internal/browser/types.go
 10 backend/internal/config/config.go
-19 backend/internal/config/config_defaults.go
+21 backend/internal/config/config_defaults.go
 13 backend/internal/config/config_io.go
 72 backend/internal/database/open_recovery.go
 34 backend/internal/database/schema_reconcile.go
