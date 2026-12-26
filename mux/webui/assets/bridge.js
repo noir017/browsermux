@@ -71,10 +71,23 @@
     event.stopImmediatePropagation();
   });
 
+  // 没有网页打开时的通知，服务器会留着。记下看到了哪一条，下次打开从那里接着收。
+  const seenKey = 'browsermux:seen-notice';
+  const seenBefore = Number(localStorage.getItem(seenKey)) || 0;
+  const seenNotices = new Set();
+  const receiveNotice = message => {
+    if (seenNotices.has(message.notice)) return;
+    seenNotices.add(message.notice);
+    if (message.notice > (Number(localStorage.getItem(seenKey)) || 0)) localStorage.setItem(seenKey, message.notice);
+    // 让页面知道是以前发生的：通知里写当时的时间，也不用再弹出来。见 frontend/src/mux/replay.ts。
+    if (message.ago > 10000) window.muxReplayedAt = Date.now() - message.ago;
+    try { dispatch(message.name, message.data); } finally { delete window.muxReplayedAt; }
+  };
+
   // after 只在断线重连时填写，用来补发错过的事件；平时新增监听不应收到以前的事件。
   const subscribe = (after = 0) => {
     if (socket?.readyState === WebSocket.OPEN) {
-      socket.send(JSON.stringify({ type: 'subscribe', names: [...listeners.keys()], after }));
+      socket.send(JSON.stringify({ type: 'subscribe', names: [...listeners.keys()], after, seen: seenBefore }));
     }
   };
   const answer = (id, ok, value = '') => {
@@ -135,7 +148,9 @@
       clearTimeout(probing);
       probing = 0;
       const message = JSON.parse(data);
-      if (message.type === 'event') {
+      if (message.type === 'event' && message.notice) {
+        receiveNotice(message);
+      } else if (message.type === 'event') {
         if (message.seq <= lastSeq) return;
         lastSeq = message.seq;
         dispatch(message.name, message.data);
@@ -286,7 +301,11 @@
     });
   }
   const runtime = {
+    // 前端有的地方不经过 wailsjs，直接用 window.runtime.EventsOn。
+    EventsOn: (name, callback) => runtime.EventsOnMultiple(name, callback, -1),
+    EventsOnce: (name, callback) => runtime.EventsOnMultiple(name, callback, 1),
     EventsOnMultiple(name, callback, left) {
+      if (name === 'app:request-close') return () => {}; // 桌面窗口点了关闭，确认框只应出现在那个窗口里
       const listener = { callback, left };
       const isNew = !listeners.has(name);
       if (isNew) listeners.set(name, new Set());

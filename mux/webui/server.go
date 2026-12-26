@@ -32,6 +32,8 @@ type Options struct {
 	Assets fs.FS
 	// Environment 对应 Wails 的 Environment()，前端据此判断服务器的系统。
 	Environment map[string]string
+	// Keep 判断一个事件要不要留着，给以后打开的网页看。只留通知，不留进度。
+	Keep func(name string, data []any) bool
 	// UploadDir 存放网页上传的文件，一天后自动删除。
 	UploadDir string
 	// ExportDir 存放导出的文件，不自动删除。
@@ -54,7 +56,7 @@ func New(options Options) (*Server, error) {
 		options:   options,
 		auth:      auth{sessions: map[[32]byte]time.Time{}},
 		methods:   newMethodSet(options.Target),
-		pages:     pageTable{pages: map[string]*page{}},
+		pages:     pageTable{pages: map[string]*page{}, keep: options.Keep},
 		jobs:      jobTable{items: map[string]*job{}},
 		downloads: downloadTable{items: map[string]download{}},
 	}

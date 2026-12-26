@@ -626,6 +626,14 @@ export function BrowserProxySwitchAndRestart(arg1, arg2) {
   return window['go']['main']['App']['BrowserProxySwitchAndRestart'](arg1, arg2);
 }
 
+export function BrowserProxySwitchDismiss(arg1) {
+  return window['go']['main']['App']['BrowserProxySwitchDismiss'](arg1);
+}
+
+export function BrowserProxySwitchSuggestions() {
+  return window['go']['main']['App']['BrowserProxySwitchSuggestions']();
+}
+
 export function BrowserProxyTestSpeed(arg1) {
   return window['go']['main']['App']['BrowserProxyTestSpeed'](arg1);
 }

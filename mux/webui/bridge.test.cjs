@@ -60,7 +60,7 @@ function open(t, { language, methods = ['Save', 'Load'], ...globals } = {}) {
     crypto: globalThis.crypto, WebSocket: FakeSocket, document, console, AbortController, AbortSignal, URL,
     location: { protocol: 'http:', host: 'server', reload: () => { page.reloads++; }, replace: to => { page.went = to; } },
     localStorage: { getItem: key => storage[key] ?? null, setItem: (key, value) => { storage[key] = value; } },
-    navigator: {}, innerWidth: 1440, innerHeight: 900, addEventListener: (name, listener) => { (page.on[name] ??= []).push(listener); },
+    Date: globalThis.Date, navigator: {}, innerWidth: 1440, innerHeight: 900, addEventListener: (name, listener) => { (page.on[name] ??= []).push(listener); },
     setTimeout: (...args) => setTimeout(...args), clearTimeout: id => clearTimeout(id), setInterval: (...args) => setInterval(...args),
     fetch: (url, options = {}) => new Promise((resolve, reject) => {
       const request = { url, method: url.split('/rpc/')[1], headers: options.headers ?? {}, options };
@@ -313,6 +313,50 @@ test('服务重启后，之前的调用不再一直等', async t => {
   page.socket.receive({ type: 'lost', id: idOf(page.calls[0]) });
   await flush();
   assert.match(call.error, /不确定/);
+});
+
+test('页面直接用 window.runtime.EventsOn 也能收到事件', async t => {
+  const page = open(t);
+  page.socket.accept();
+  const got = [];
+  const off = page.window.runtime.EventsOn('crashed', value => got.push(value));
+  page.window.runtime.EventsOnce('ready', value => got.push(value));
+  assert.deepStrictEqual(page.socket.sent.at(-1).names, ['crashed', 'ready']);
+  page.socket.receive({ type: 'event', seq: 1, name: 'crashed', data: ['甲'] });
+  page.socket.receive({ type: 'event', seq: 2, name: 'ready', data: ['一'] });
+  page.socket.receive({ type: 'event', seq: 3, name: 'ready', data: ['二'] });
+  off();
+  page.socket.receive({ type: 'event', seq: 4, name: 'crashed', data: ['乙'] });
+  assert.deepStrictEqual(got, ['甲', '一']);
+});
+
+test('桌面窗口点了关闭，不在网页上弹确认框', async t => {
+  const page = open(t);
+  page.socket.accept();
+  page.window.runtime.EventsOn('app:request-close', () => assert.fail('网页不应处理'));
+  page.socket.receive({ type: 'event', seq: 1, name: 'app:request-close', data: [] });
+  assert.ok(!page.socket.sent.at(-1).names.includes('app:request-close'));
+});
+
+test('补收没看过的通知，不重复，也知道是什么时候发生的', async t => {
+  const page = open(t);
+  const got = [];
+  const listen = target => target.window.runtime.EventsOnMultiple('crashed', text => got.push([text, target.window.muxReplayedAt ?? null]), -1);
+  listen(page);
+  page.socket.accept();
+  assert.strictEqual(page.socket.sent.at(-1).seen, 0);
+  const now = Date.now();
+  page.socket.receive({ type: 'event', seq: 7, notice: 500, ago: 3_600_000, name: 'crashed', data: ['一小时前'] });
+  page.socket.receive({ type: 'event', seq: 7, notice: 500, ago: 3_600_000, name: 'crashed', data: ['一小时前'] });
+  page.socket.receive({ type: 'event', seq: 8, notice: 600, ago: 5, name: 'crashed', data: ['刚刚'] });
+  assert.deepStrictEqual(got, [['一小时前', now - 3_600_000], ['刚刚', null]]);
+  assert.strictEqual(page.window.muxReplayedAt, undefined, '处理完要清掉，不能影响后面的通知');
+
+  t.mock.timers.reset();
+  const next = open(t, { localStorage: page.window.localStorage });
+  listen(next);
+  next.socket.accept();
+  assert.strictEqual(next.socket.sent.at(-1).seen, 600, '刷新后从看过的地方接着收');
 });
 
 test('用 http://IP 打开时没有剪贴板接口，补一个能用的', async t => {

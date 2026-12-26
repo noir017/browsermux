@@ -29,6 +29,9 @@ type muxState struct {
 	// movingData 表示正在搬迁实例数据，这时不能启动实例。由 browserMgr.Mutex 保护。
 	movingData bool
 
+	// switchSuggestions 是等用户决定的“切换并重启”，按实例编号存事件内容。
+	switchSuggestions sync.Map
+
 	// questions 是等界面回答的提问，按编号存 chan bool。
 	questions sync.Map
 	network   probeNetwork
@@ -38,6 +41,7 @@ type muxState struct {
 }
 
 func (s *muxState) publishEvent(name string, data []any) {
+	s.trackSwitchSuggestion(name, data)
 	if s.events != nil {
 		s.events(name, data)
 	}

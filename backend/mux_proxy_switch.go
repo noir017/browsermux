@@ -3,6 +3,7 @@ package backend
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -37,6 +38,53 @@ func (a *App) emitProxySwitchSuggestions(proxyID string, trigger string, cause e
 		}
 		a.emitRuntimeEvent("proxy:virtual-group:switch-suggested", payload)
 	}
+}
+
+// trackSwitchSuggestion 记住还有效的建议，网页刷新、重新打开后还能看到。
+// 什么时候作废要和 frontend/src/mux/proxy/ProxyNotices.tsx 一致。
+func (s *muxState) trackSwitchSuggestion(name string, data []any) {
+	if len(data) == 0 {
+		return
+	}
+	payload, _ := data[0].(map[string]interface{})
+	switch name {
+	case "proxy:virtual-group:switch-suggested":
+		if payload["nextProxyId"] != "" {
+			s.switchSuggestions.Store(payload["profileId"], payload)
+		}
+	case "proxy:virtual-group:failover", "browser:instance:crashed":
+		s.switchSuggestions.Delete(payload["profileId"])
+	case "browser:instance:stopped":
+		s.switchSuggestions.Delete(data[0])
+	case "proxy:virtual-group:health":
+		if payload["state"] != "healthy" {
+			return
+		}
+		s.switchSuggestions.Range(func(profileID, suggestion any) bool {
+			if suggestion.(map[string]interface{})["proxyId"] == payload["proxyId"] {
+				s.switchSuggestions.Delete(profileID)
+			}
+			return true
+		})
+	}
+}
+
+// BrowserProxySwitchSuggestions 返回等用户决定的“切换并重启”，内容和事件一样。
+func (a *App) BrowserProxySwitchSuggestions() []map[string]interface{} {
+	list := []map[string]interface{}{}
+	a.mux.switchSuggestions.Range(func(_, suggestion any) bool {
+		list = append(list, suggestion.(map[string]interface{}))
+		return true
+	})
+	slices.SortFunc(list, func(left, right map[string]interface{}) int {
+		return strings.Compare(fmt.Sprint(left["profileId"]), fmt.Sprint(right["profileId"]))
+	})
+	return list
+}
+
+// BrowserProxySwitchDismiss 表示用户这次不切换。
+func (a *App) BrowserProxySwitchDismiss(profileId string) {
+	a.mux.switchSuggestions.Delete(profileId)
 }
 
 // BrowserProxySwitchAndRestart 把实例切到虚拟分组里的其他节点并重启。failedProxyId 是要避开的节点。

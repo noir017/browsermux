@@ -46,6 +46,7 @@ func Attach(ctx context.Context, options Options) (context.Context, *Host, error
 	server, err := webui.New(webui.Options{
 		Target: options.Target, Assets: options.Assets,
 		Environment: map[string]string{"buildType": "production", "platform": runtime.GOOS, "arch": runtime.GOARCH},
+		Keep:        keepEvent,
 		UploadDir:   backend.ResolveRuntimePath(options.AppRoot, "uploads"),
 		ExportDir:   backend.ResolveRuntimePath(options.AppRoot, "exports"),
 	})
@@ -55,6 +56,27 @@ func Attach(ctx context.Context, options Options) (context.Context, *Host, error
 	host.server = server
 	backend.AttachWeb(options.App, host, func(name string, data []any) { server.Publish(name, data...) })
 	return wailshost.Wrap(ctx, webui.CurrentCall, options.Quit), host, nil
+}
+
+// keepEvent 判断没有网页打开时也要留着的通知。桌面版的窗口一直开着，服务端版平时没有人看。
+func keepEvent(name string, data []any) bool {
+	switch name {
+	case "browser:instance:crashed",
+		"proxy:bridge:failed",
+		"proxy:bridge:died",
+		"proxy:virtual-group:switch-suggested",
+		"proxy:virtual-group:failover":
+		return true
+	case "proxy:sources:refreshed":
+		// 定时刷新很频繁，只留有实例换了代理的。
+		if len(data) == 0 {
+			return false
+		}
+		payload, _ := data[0].(map[string]any)
+		notices, _ := payload["profileNotices"].([]string)
+		return len(notices) > 0
+	}
+	return false
 }
 
 // Start 按配置和环境变量开始监听，在应用启动之后调用。没有启用时返回空地址。

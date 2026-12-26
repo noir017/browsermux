@@ -129,6 +129,26 @@ func TestSettingsPageControlsListener(t *testing.T) {
 	eventuallyClosed(second)
 }
 
+func TestKeepEvent(t *testing.T) {
+	for _, item := range []struct {
+		name string
+		data any
+		want bool
+	}{
+		{"browser:instance:crashed", map[string]any{"profileId": "p"}, true},
+		{"proxy:virtual-group:failover", map[string]any{}, true},
+		{"proxy:sources:refreshed", map[string]any{"profileNotices": []string{"甲从 A 换到 B"}}, true},
+		// 定时刷新订阅很频繁，没有实例受影响时不算通知，否则会把别的挤掉。
+		{"proxy:sources:refreshed", map[string]any{"profileNotices": []string{}}, false},
+		{"proxy:speed:result", map[string]any{}, false},
+		{"backup:export:progress", map[string]any{}, false},
+	} {
+		if got := keepEvent(item.name, []any{item.data}); got != item.want {
+			t.Errorf("%s %v = %v", item.name, item.data, got)
+		}
+	}
+}
+
 func freeAddress(t *testing.T) string {
 	t.Helper()
 	listener, err := net.Listen("tcp", "127.0.0.1:0")

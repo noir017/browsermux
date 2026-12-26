@@ -162,6 +162,8 @@
 36 frontend/src/modules/settings/SettingsPage.tsx
 54 frontend/src/modules/settings/api.ts
 2 frontend/src/modules/settings/types.ts
+3 frontend/src/shared/components/Toast.tsx
 7 frontend/src/store/layoutStore.ts
+3 frontend/src/store/notificationStore.ts
 15 frontend/src/utils/wailsOperationLogger.ts
 16 main.go

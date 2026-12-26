@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
+import { replayedAt } from '../mux/replay'
 import {
   createNotificationPayload,
   notificationTitles,
@@ -122,7 +123,7 @@ export const useNotificationStore = create<NotificationState>()(persist((set) =>
     if (!isNotificationHistoryEnabled() || !payload.persistent) return
 
     set((state) => {
-      const now = Date.now()
+      const now = replayedAt() ?? Date.now()
       const dedupeKey = payload.dedupeKey
       if (dedupeKey && state.notifications.some((notification) => isRecentDuplicate(notification, dedupeKey, now))) {
         return state

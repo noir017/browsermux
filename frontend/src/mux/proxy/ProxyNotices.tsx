@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react'
 import { Button, toast } from '../../shared/components'
 import { useNotificationStore } from '../../store/notificationStore'
-import { BrowserProxySwitchAndRestart } from '../../wailsjs/go/main/App'
+import { BrowserProxySwitchAndRestart, BrowserProxySwitchDismiss, BrowserProxySwitchSuggestions } from '../../wailsjs/go/main/App'
 import { EventsOn } from '../../wailsjs/runtime/runtime'
 import { confirmNativeStop } from '../native/confirmStop'
+import { replayedAt } from '../replay'
 
 const NOTICE_MS = 12_000
 
@@ -56,7 +57,8 @@ export function ProxyNotices() {
           return
         }
         useNotificationStore.getState().addNotification({ type: 'warning', message: `${message}，可以切换到「${data.nextProxyName}」`, ...options })
-        setSuggestions(items => [...items.filter(item => item.profileId !== data.profileId), data])
+        // 以前的建议可能已经不适用，还有效的在下面单独查。
+        if (replayedAt() === null) setSuggestions(items => [...items.filter(item => item.profileId !== data.profileId), data])
       }),
       EventsOn('proxy:virtual-group:failover', (data: { profileId: string; profileName: string; fromProxyName: string; toProxyName: string; trigger: string }) => {
         remove(item => item.profileId === data.profileId)
@@ -76,6 +78,9 @@ export function ProxyNotices() {
       }),
       EventsOn('browser:instance:stopped', (profileId: string) => remove(item => item.profileId === profileId)),
     ]
+    BrowserProxySwitchSuggestions()
+      .then(waiting => setSuggestions(items => [...(waiting as SwitchSuggestion[]).filter(item => !items.some(other => other.profileId === item.profileId)), ...items]))
+      .catch(() => undefined)
     return () => offs.forEach(off => off?.())
   }, [])
 
@@ -104,7 +109,7 @@ export function ProxyNotices() {
           </p>
           <p className="mt-1 text-xs leading-5 text-[var(--color-text-muted)]">切换要重启这个实例，网页里没保存的内容会丢失。</p>
           <div className="mt-3 flex justify-end gap-2">
-            <Button size="sm" variant="secondary" disabled={switching === item.profileId} onClick={() => dismiss(item.profileId)}>先不切换</Button>
+            <Button size="sm" variant="secondary" disabled={switching === item.profileId} onClick={() => { dismiss(item.profileId); void BrowserProxySwitchDismiss(item.profileId) }}>先不切换</Button>
             <Button size="sm" loading={switching === item.profileId} disabled={switching !== ''} onClick={() => { void handleSwitch(item) }}>切换并重启</Button>
           </div>
         </div>

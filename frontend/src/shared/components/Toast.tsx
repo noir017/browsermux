@@ -3,6 +3,7 @@ import { X } from 'lucide-react'
 import { create } from 'zustand'
 import { Link } from 'react-router-dom'
 import { useNotificationStore } from '../../store/notificationStore'
+import { replayedAt } from '../../mux/replay'
 import {
   createNotificationPayload,
   notificationDurations,
@@ -82,7 +83,7 @@ export const toast = {
 
 function pushToast(type: NotificationType, message: string, duration?: number, options?: ToastOptions) {
   const payload = createNotificationPayload({ type, message, ...options })
-  if (shouldShowToast(payload.dedupeKey)) {
+  if (replayedAt() === null && shouldShowToast(payload.dedupeKey)) {
     useToastStore.getState().addToast({ ...payload, duration })
   }
   useNotificationStore.getState().addNotification(payload)

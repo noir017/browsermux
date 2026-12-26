@@ -322,6 +322,10 @@ export function BrowserProxySetSourceIgnoredNames(arg1:string,arg2:Array<string>
 
 export function BrowserProxySwitchAndRestart(arg1:string,arg2:string):Promise<void>;
 
+export function BrowserProxySwitchDismiss(arg1:string):Promise<void>;
+
+export function BrowserProxySwitchSuggestions():Promise<Array<Record<string, any>>>;
+
 export function BrowserProxyTestSpeed(arg1:string):Promise<backend.ProxyTestResult>;
 
 export function BrowserProxyUpdateSourceConfig(arg1:string,arg2:boolean,arg3:number,arg4:string):Promise<void>;

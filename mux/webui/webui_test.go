@@ -98,6 +98,7 @@ func newTestServer(t *testing.T) (*Server, *target, *httptest.Server) {
 	server, err := New(Options{
 		Target: goal, UploadDir: filepath.Join(dir, "uploads"), ExportDir: filepath.Join(dir, "exports"),
 		Environment: map[string]string{"platform": "linux"},
+		Keep:        func(name string, _ []any) bool { return name == "crashed" },
 		Assets: fstest.MapFS{
 			"index.html":    {Data: []byte("<!doctype html><html><head><title>x</title></head></html>")},
 			"assets/a-1.js": {Data: []byte("1")},
@@ -504,6 +505,82 @@ func TestEventsAndReplay(t *testing.T) {
 	}
 }
 
+func (c *client) subscribeSeen(seen int64, names ...string) {
+	c.t.Helper()
+	if err := c.conn.WriteJSON(map[string]any{"type": "subscribe", "names": names, "seen": seen}); err != nil {
+		c.t.Fatal(err)
+	}
+}
+
+// notices 收下补发的通知，直到服务器说订阅完成。
+func (c *client) notices() (texts []string, last int64) {
+	c.t.Helper()
+	for {
+		message := c.next("event", "subscribed")
+		if message["type"] == "subscribed" {
+			return texts, last
+		}
+		last = int64(message["notice"].(float64))
+		texts = append(texts, message["data"].([]any)[0].(string))
+	}
+}
+
+// 服务端版平时没有人开着网页，这时的崩溃、换节点通知要留着，下次打开时补上。
+func TestNoticesWaitForPages(t *testing.T) {
+	server, _, web := newTestServer(t)
+	server.Publish("progress", "50%")
+	for _, text := range []string{"甲", "乙"} {
+		server.Publish("crashed", text)
+	}
+	c := newClient(t, web)
+	c.login(testPassword)
+	c.connect()
+	c.next("subscribed")
+	c.subscribeSeen(0, "crashed", "progress")
+	texts, seen := c.notices()
+	if strings.Join(texts, "") != "甲乙" {
+		t.Fatalf("补发了 %v", texts)
+	}
+	// 看过的不再补发；连着的时候照常收到，也带上编号。
+	server.Publish("crashed", "丙")
+	live := c.next("event")
+	if latest, _ := live["notice"].(float64); int64(latest) <= seen {
+		t.Errorf("新通知的编号 %v 应当大于 %d", live["notice"], seen)
+	}
+	c.connect()
+	c.next("subscribed")
+	c.subscribeSeen(seen, "crashed")
+	if texts, _ := c.notices(); strings.Join(texts, "") != "丙" {
+		t.Errorf("只应补发没看过的: %v", texts)
+	}
+	for range keptNotices + 20 {
+		server.Publish("crashed", "x")
+	}
+	c.connect()
+	c.next("subscribed")
+	c.subscribeSeen(0, "crashed")
+	if texts, _ := c.notices(); len(texts) != keptNotices {
+		t.Errorf("应当只留 %d 条，实际 %d", keptNotices, len(texts))
+	}
+}
+
+// 重连后、重新订阅前来了新事件：先发它的话，页面会以为更早的都收到了。
+func TestReconnectReplaysInOrder(t *testing.T) {
+	table := pageTable{pages: map[string]*page{}}
+	p, _ := table.attach("page")
+	table.subscribe(p, []string{"a"}, 0, 0)
+	table.publish("a", nil)
+	_, out := table.attach("page")
+	table.publish("a", nil)
+	table.publish("a", nil)
+	table.subscribe(p, []string{"a"}, 1, 0)
+	for _, want := range []uint64{2, 3} {
+		if message := (<-out).(map[string]any); message["seq"] != want {
+			t.Fatalf("应当先收到 %d: %v", want, message)
+		}
+	}
+}
+
 func (c *client) dialog() map[string]any { return c.next("dialog")["dialog"].(map[string]any) }
 
 func (c *client) reply(dialog map[string]any, ok bool, value string) {
@@ -620,7 +697,7 @@ func TestClosingPageCancelsDialog(t *testing.T) {
 func TestConcurrentEventsArriveInOrder(t *testing.T) {
 	table := pageTable{pages: map[string]*page{}}
 	p, out := table.attach("page")
-	table.subscribe(p, []string{"a"}, 0)
+	table.subscribe(p, []string{"a"}, 0, 0)
 	<-out // subscribed
 	var wg sync.WaitGroup
 	for range 8 {
@@ -646,7 +723,7 @@ func TestConcurrentEventsArriveInOrder(t *testing.T) {
 func TestSlowPageDoesNotBlockBackend(t *testing.T) {
 	table := pageTable{pages: map[string]*page{}}
 	p, out := table.attach("slow")
-	table.subscribe(p, []string{"a"}, 0)
+	table.subscribe(p, []string{"a"}, 0, 0)
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
