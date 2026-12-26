@@ -164,6 +164,7 @@ type webPage struct {
 	t        *testing.T
 	url      string
 	client   *http.Client
+	conn     *websocket.Conn
 	messages chan map[string]any
 }
 
@@ -202,6 +203,7 @@ func openPage(t *testing.T) (*backend.App, *webPage) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = conn.Close() })
+	page.conn = conn
 	go func() {
 		for {
 			var message map[string]any
@@ -275,6 +277,41 @@ func TestEveryBackupIsDownloaded(t *testing.T) {
 		if path, _ := result["zipPath"].(string); filepath.Base(path) != name || size == 0 {
 			t.Errorf("下载了 %s（%d 字节），备份是 %v", name, size, path)
 		}
+	}
+}
+
+// choose 回答下一个选文件的对话框，上传 content。
+func (p *webPage) choose(name, content string) {
+	p.t.Helper()
+	id := p.next("dialog")["dialog"].(map[string]any)["id"].(string)
+	request, _ := http.NewRequest("POST", p.url+"/__mux/upload?dialog="+id+"&name="+name, strings.NewReader(content))
+	request.Header.Set("X-Mux-Page", testPage)
+	response, err := p.client.Do(request)
+	if err != nil {
+		p.t.Fatal(err)
+	}
+	_ = response.Body.Close()
+	_ = p.conn.WriteJSON(map[string]any{"type": "dialog-result", "id": id, "result": map[string]any{"ok": true}})
+}
+
+// 从网页导入的脚本，服务器上只有一份临时副本。重新导入时要让用户重新选，不能又读那份旧的。
+func TestReimportingAnUploadedScriptAsksForTheFile(t *testing.T) {
+	_, page := openPage(t)
+	run := func(content, method string, args ...any) map[string]any {
+		done := make(chan any, 1)
+		go func() { done <- page.call(method, args...) }()
+		page.choose("demo.js", content)
+		return (<-done).(map[string]any)
+	}
+	imported := run("console.log('第一版')", "AutomationScriptImportLocalFile")
+	again := run("console.log('第二版')", "AutomationScriptRefresh", imported["id"])
+	if again["id"] != imported["id"] {
+		t.Errorf("应当更新原来的脚本: %v → %v", imported["id"], again["id"])
+	}
+	if text, _ := json.Marshal(again); !strings.Contains(string(text), "第二版") || strings.Contains(string(text), "第一版") {
+		t.Errorf("重新导入后的内容: %s", text)
+	} else if old := imported["source"].(map[string]any)["uri"].(string); old == "" || strings.Contains(string(text), old) {
+		t.Errorf("来源应当换成新选的文件: %s", text)
 	}
 }
 

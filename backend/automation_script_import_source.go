@@ -28,6 +28,11 @@ func (a *App) loadAutomationBundleFromSource(source automation.ScriptSource) (au
 		if path == "" {
 			return automation.ImportedBundle{}, fmt.Errorf("本地脚本文件路径缺失")
 		}
+		path, err := a.muxScriptFile(path)
+		if err != nil {
+			return automation.ImportedBundle{}, err
+		}
+		source.URI = path
 		return automation.ImportBundleFromFileWithOptions(path, buildAutomationImportSourceLabel(source), a.automationScriptImportOptions())
 	case "local-dir":
 		path := firstNonBlank(source.URI, source.Path)

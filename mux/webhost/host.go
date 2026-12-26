@@ -47,7 +47,7 @@ func Attach(ctx context.Context, options Options) (context.Context, *Host, error
 		Target: options.Target, Assets: options.Assets,
 		Environment: map[string]string{"buildType": "production", "platform": runtime.GOOS, "arch": runtime.GOARCH},
 		Keep:        keepEvent,
-		UploadDir:   backend.ResolveRuntimePath(options.AppRoot, "uploads"),
+		UploadDir:   backend.WebUploadDir(options.AppRoot),
 		ExportDir:   backend.ResolveRuntimePath(options.AppRoot, "exports"),
 	})
 	if err != nil {
