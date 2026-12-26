@@ -54,7 +54,7 @@
 20 backend/app_startup.go
 8 backend/app_update.go
 8 backend/app_utils.go
-12 backend/automation_retention.go
+24 backend/automation_retention.go
 5 backend/automation_script_import_source.go
 21 backend/automation_script_run_playwright.go
 12 backend/bootstrap.go

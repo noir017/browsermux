@@ -98,24 +98,8 @@ func (a *App) runRuntimeCleanupOnce() {
 	}
 
 	a.muxCleanConnectors()
-	workdirCutoff := now.AddDate(0, 0, -a.proxyWorkdirRetentionDays())
-	matcher := newRuntimePathMatcher()
-	if a.browserMgr != nil {
-		for _, workdir := range a.proxyWorkdirs(matcher.InUse) {
-			dir := workdir.path
-			if count, bytesRemoved, err := pruneProxyWorkdirs(dir, workdirCutoff, workdir.inUse); err != nil {
-				log.Warn("清理内核工作目录失败", logger.F("dir", dir), logger.F("error", err))
-			} else if count > 0 {
-				log.Info("已清理内核工作目录",
-					logger.F("dir", filepath.Base(dir)),
-					logger.F("count", count),
-					logger.F("bytes", bytesRemoved),
-				)
-			}
-		}
-	}
-
-	a.cleanupStaleProfileLocks(log, matcher)
+	// 不用上游的 pruneProxyWorkdirs：它整个目录一起删，别人放进来的文件也会没了；而且按目录的时间判断，天天用的节点也算过期。
+	a.cleanupStaleProfileLocks(log, newRuntimePathMatcher())
 	a.tightenPrivateFiles()
 }
 

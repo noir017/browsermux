@@ -76,6 +76,39 @@ func TestMuxExpiredConfigsAreRemovedOnEverySystem(t *testing.T) {
 	}
 }
 
+// 定时清理整个跑一遍：别人放进来的文件和名字不对的目录都要留着。
+func TestMuxRuntimeCleanupKeepsForeignFiles(t *testing.T) {
+	app := newConnectorFilesApp(t)
+	expired := connectorConfigs(t, app, "a", 10)
+	foreign, dirs := []string{}, []string{}
+	for _, config := range expired {
+		dir := filepath.Dir(config)
+		foreign = append(foreign, filepath.Join(dir, "笔记.txt"), filepath.Join(filepath.Dir(dir), "我的目录", "xray-config.json"))
+		dirs = append(dirs, dir, filepath.Join(filepath.Dir(dir), "我的目录"))
+	}
+	old := time.Now().AddDate(0, 0, -10)
+	for _, path := range foreign {
+		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte("x"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, path := range append(foreign, dirs...) {
+		if err := os.Chtimes(path, old, old); err != nil {
+			t.Fatal(err)
+		}
+	}
+	app.runRuntimeCleanupOnce()
+	for _, dir := range dirs { // 第一遍删掉文件会改目录的时间，第二遍才像六小时后那样
+		_ = os.Chtimes(dir, old, old)
+	}
+	app.runRuntimeCleanupOnce()
+	assertFiles(t, false, expired)
+	assertFiles(t, true, foreign)
+}
+
 func TestMuxExpiredConfigsAreRemovedOnExit(t *testing.T) {
 	app := newConnectorFilesApp(t)
 	expired, recent := connectorConfigs(t, app, "a", 10), connectorConfigs(t, app, "b", 1)

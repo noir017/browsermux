@@ -5,6 +5,7 @@ package backend
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -24,23 +25,27 @@ func TestMuxCleanupCoversEveryConnector(t *testing.T) {
 	app.mieruMgr = proxy.NewMieruManager(app.config, root)
 	t.Cleanup(app.mieruMgr.Stop)
 	old := time.Now().AddDate(0, 0, -10)
-	stale := func(parts ...string) string {
+	stale := func(file string, parts ...string) string {
 		dir := filepath.Join(append([]string{root}, parts...)...)
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(filepath.Join(dir, "config"), []byte("fake-secret"), 0o644); err != nil {
+		if err := os.WriteFile(filepath.Join(dir, file), []byte("fake-secret"), 0o644); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.Chtimes(dir, old, old); err != nil {
-			t.Fatal(err)
+		for _, path := range []string{filepath.Join(dir, file), dir} {
+			if err := os.Chtimes(path, old, old); err != nil {
+				t.Fatal(err)
+			}
 		}
 		return dir
 	}
-	gone := []string{stale("data", "_xray", "k1"), stale("data", "_singbox", "k1"), stale("data", "_mihomo", "k1"), stale("data", "tmp", "mieru", "k1")}
-	running := stale("data", "tmp", "mieru", "k2")
-	app.mieruMgr.Bridges["k2"] = &proxy.MieruBridge{NodeKey: "k2", Running: true, RefCount: 1}
-	instance := stale("data", "实例数据")
+	k1, k2 := strings.Repeat("1", 64), strings.Repeat("2", 64)
+	gone := []string{stale("xray-config.json", "data", "_xray", k1), stale("singbox-config.json", "data", "_singbox", k1),
+		stale("mihomo-config.yaml", "data", "_mihomo", k1), stale("client.json", "data", "tmp", "mieru", k1)}
+	running := stale("client.json", "data", "tmp", "mieru", k2)
+	app.mieruMgr.Bridges[k2] = &proxy.MieruBridge{NodeKey: k2, Running: true, RefCount: 1}
+	instance := stale("config", "data", "实例数据")
 
 	modes := map[string]os.FileMode{"config.yaml": 0o600, "data/app.db": 0o600, "data/logs/app.log": 0o600, "data/logs/app-2026-12-01.log": 0o600, "proxies.yaml": 0o640,
 		// 升级前的备份和换下来的坏库，内容和数据库一样
