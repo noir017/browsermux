@@ -62,6 +62,53 @@ func (m *MieruManager) BridgeLease(key, proxyURL string) uint64 {
 	return 0
 }
 
+// BridgePID 返回正在运行的连接器进程号，没有时返回 0。
+func (m *XrayManager) BridgePID(key string) int {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if bridge := m.Bridges[key]; bridge != nil && bridge.Running {
+		return bridge.Pid
+	}
+	return 0
+}
+
+func (m *SingBoxManager) BridgePID(key string) int {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if bridge := m.Bridges[key]; bridge != nil && bridge.Running {
+		return bridge.Pid
+	}
+	return 0
+}
+
+func (m *ClashManager) BridgePID(key string) int {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if bridge := m.NodeBridges[key]; bridge != nil && bridge.Running {
+		return bridge.Pid
+	}
+	return 0
+}
+
+// runningControllerPort 返回 mihomo 控制端口，进程不在时返回 0。
+func (m *ClashManager) runningControllerPort(key string) int {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if bridge := m.NodeBridges[key]; bridge != nil && bridge.Running {
+		return bridge.ControllerPort
+	}
+	return 0
+}
+
+func (m *MieruManager) BridgePID(key string) int {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if bridge := m.Bridges[key]; bridge != nil && bridge.Running {
+		return bridge.Pid
+	}
+	return 0
+}
+
 // reuseOrWaitBridge 复用现有进程。进程崩溃但还有实例在用时，等它在原端口恢复，
 // 不另起一个：另起的端口不同，已经打开的浏览器换不过去。
 // 约定：tryReuse 返回 false 之后记录仍然在，就表示正在恢复。

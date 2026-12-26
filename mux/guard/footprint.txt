@@ -108,12 +108,12 @@
 9 backend/internal/proxy/diagnostics.go
 27 backend/internal/proxy/http_client.go
 3 backend/internal/proxy/iphealth.go
-58 backend/internal/proxy/mieru_bridge.go
-82 backend/internal/proxy/mihomo_bridge.go
+60 backend/internal/proxy/mieru_bridge.go
+92 backend/internal/proxy/mihomo_bridge.go
 11 backend/internal/proxy/page_probe.go
 7 backend/internal/proxy/parser_uri.go
 13 backend/internal/proxy/singbox_bridge_recovery.go
-18 backend/internal/proxy/singbox_bridge_runtime.go
+22 backend/internal/proxy/singbox_bridge_runtime.go
 8 backend/internal/proxy/singbox_parser.go
 4 backend/internal/proxy/singbox_runtime_helpers.go
 1 backend/internal/proxy/singbox_types.go
@@ -124,8 +124,8 @@
 3 backend/internal/proxy/utils_parse.go
 4 backend/internal/proxy/xray.go
 13 backend/internal/proxy/xray_bridge_launch.go
-7 backend/internal/proxy/xray_bridge_runtime.go
-8 backend/internal/proxy/xray_bridge_store.go
+9 backend/internal/proxy/xray_bridge_runtime.go
+12 backend/internal/proxy/xray_bridge_store.go
 5 backend/internal/proxy/xray_runtime_config.go
 10 backend/internal/snapshot/archive.go
 6 backend/internal/tray/tray.go

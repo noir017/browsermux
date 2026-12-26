@@ -679,11 +679,11 @@ func (m *MieruManager) discardBridge(key string, bridge *MieruBridge) {
 		return
 	}
 	m.mu.Lock()
+	bridge.Stopping = true
 	if current, ok := m.Bridges[key]; ok && current == bridge {
 		delete(m.Bridges, key)
 	}
 	m.mu.Unlock()
-	bridge.Stopping = true
 	m.stopBridgeProcess(bridge)
 }
 

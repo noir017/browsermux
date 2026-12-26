@@ -225,7 +225,7 @@ func (m *ClashManager) tryReuseMihomoNodeBridgeContext(ctx context.Context, key 
 		m.NodeBridges = map[string]*MihomoNodeBridge{}
 	}
 	bridge := m.NodeBridges[key]
-	if bridge == nil || !bridge.Running || bridge.Cmd == nil || bridge.Cmd.Process == nil || bridge.Cmd.ProcessState != nil {
+	if bridge == nil || !bridge.Running || bridge.Cmd == nil || bridge.Cmd.Process == nil || exitedAfterReady(bridge.ExitDone) {
 		if bridge == nil || bridge.RefCount <= 0 {
 			delete(m.NodeBridges, key)
 		} // 还有实例在用时留给 watchMihomoNodeBridge 在原端口恢复
@@ -293,10 +293,8 @@ func (m *ClashManager) TestNodeDelay(proxyId string, proxies []config.BrowserPro
 	}
 	dnsServers := BridgeDNSServers(m.Config, src, proxies, proxyId)
 	key := ComputeBridgeKey(src, dnsServers, ProxyKernelMihomo)
-	m.mu.Lock()
-	bridge := m.NodeBridges[key]
-	m.mu.Unlock()
-	if bridge == nil || !bridge.Running || bridge.ControllerPort <= 0 {
+	controllerPort := m.runningControllerPort(key)
+	if controllerPort <= 0 {
 		return TestResult{ProxyId: proxyId, Ok: false, Engine: "mihomo", Error: "mihomo 控制端口未就绪"}
 	}
 	timeout := 10 * time.Second
@@ -311,7 +309,7 @@ func (m *ClashManager) TestNodeDelay(proxyId string, proxies []config.BrowserPro
 	}
 	apiURL := fmt.Sprintf(
 		"http://127.0.0.1:%d/proxies/%s/delay?timeout=%d&url=%s",
-		bridge.ControllerPort,
+		controllerPort,
 		url.PathEscape("proxy-out"),
 		int(timeout.Milliseconds()),
 		url.QueryEscape(testURL),

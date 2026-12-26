@@ -4,7 +4,6 @@ import (
 	"ant-chrome/backend/internal/logger"
 	"errors"
 	"fmt"
-	"time"
 )
 
 var errXrayBridgeRestartNotNeeded = errors.New("xray 桥接已无须恢复")
@@ -66,7 +65,6 @@ func (m *XrayManager) restartPinnedBridge(log *logger.Logger, key string, bridge
 		// 恢复期间原来的实例都停了，又有新实例另起了进程。
 		return errXrayBridgeRestartNotNeeded
 	}
-	restarted.LastUsedAt = time.Now()
 	log.Info("xray 桥接已同端口恢复",
 		logger.F("key", key),
 		logger.F("port", restarted.Port),

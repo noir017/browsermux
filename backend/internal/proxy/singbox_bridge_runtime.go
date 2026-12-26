@@ -418,7 +418,7 @@ func (m *SingBoxManager) tryReuseBridge(key string, pin bool) (string, bool) {
 
 	m.mu.Lock()
 	if bridge, ok := m.Bridges[key]; ok && bridge != nil {
-		alive := bridge.Running && bridge.Cmd != nil && bridge.Cmd.Process != nil && bridge.Cmd.ProcessState == nil
+		alive := bridge.Running && bridge.Cmd != nil && bridge.Cmd.Process != nil && !exitedAfterReady(bridge.ExitDone)
 		if alive && waitSocks5Ready("127.0.0.1", bridge.Port, 800*time.Millisecond) == nil {
 			if pin {
 				bridge.RefCount++
@@ -457,7 +457,7 @@ func (m *SingBoxManager) registerBridge(key string, bridge *SingBoxBridge, pin b
 			return "", false
 		}
 
-		alive := existing.Running && existing.Cmd != nil && existing.Cmd.Process != nil && existing.Cmd.ProcessState == nil
+		alive := existing.Running && existing.Cmd != nil && existing.Cmd.Process != nil && !exitedAfterReady(existing.ExitDone)
 		if alive && waitSocks5Ready("127.0.0.1", existing.Port, 800*time.Millisecond) == nil {
 			if pin {
 				existing.RefCount++

@@ -71,6 +71,7 @@ func (m *XrayManager) reservePort(key string, port int) (release func(), err err
 }
 
 // exitedAfterReady 端口有应答但进程已经退出，说明应答的不是它。
+// 判断进程还在不在只能用它，不能看 Cmd.ProcessState：那个字段由等进程退出的协程写，没有锁。
 func exitedAfterReady(exitDone <-chan struct{}) bool {
 	select {
 	case <-exitDone:

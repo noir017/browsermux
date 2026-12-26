@@ -324,7 +324,7 @@ func TestRealProxySwitchAndCrash(t *testing.T) {
 	if err := os.Rename(binary, binary+".gone"); err != nil {
 		t.Fatal(err)
 	}
-	proxytest.KillProcess(t, env.xrayMgr.Bridges[ref.Key].Pid)
+	proxytest.KillProcess(t, env.xrayMgr.BridgePID(ref.Key))
 	proxytest.Eventually(t, "连接器失效", func() bool { return len(events) > 0 && <-events == "proxy:bridge:died" })
 	if err := os.Rename(binary+".gone", binary); err != nil {
 		t.Fatal(err)
