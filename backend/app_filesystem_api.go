@@ -137,7 +137,7 @@ func (a *App) OpenProjectRoot() error {
 // Windows 下不能复用 hideWindow，否则可能导致资源管理器窗口被隐藏。
 func openPathInFileManager(absPath string) error {
 	info, err := os.Stat(absPath)
-	if err != nil {
+	if err != nil || muxOpenPathFromWeb(absPath, info.IsDir()) {
 		return err
 	}
 

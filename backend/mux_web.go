@@ -18,6 +18,21 @@ func muxDownloadFromWeb(path string) {
 	}
 }
 
+// muxOpenPathFromWeb 处理网页上的“打开目录”：服务器的文件管理器开了也没人看得到，
+// 所以文件交给网页下载，目录显示路径。不是从网页调用时返回 false。
+func muxOpenPathFromWeb(path string, isDir bool) bool {
+	call := webui.CurrentCall()
+	if call == nil {
+		return false
+	}
+	if isDir {
+		call.ShowPath(path)
+	} else {
+		call.Download(path)
+	}
+	return true
+}
+
 type WebUIConfig = config.WebUIConfig
 
 const DefaultWebUIListen = config.DefaultWebUIListen

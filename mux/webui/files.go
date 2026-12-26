@@ -69,6 +69,9 @@ func (c *Call) SaveFile(defaultName string) (string, error) {
 // Download 让网页在这次调用成功后下载 path。
 func (c *Call) Download(path string) { c.saves = append(c.saves, path) }
 
+// ShowPath 在网页上显示服务器上的一个位置，代替打开文件管理器。
+func (c *Call) ShowPath(path string) { c.page.send(map[string]any{"type": "path", "path": path}) }
+
 // Message 在网页上显示消息，返回用户点的按钮。取消时返回空串。
 func (c *Call) Message(title, message string, buttons []string) (string, error) {
 	result, err := c.page.ask(Dialog{ID: RandomToken(), Kind: "message", Title: title, Message: message, Buttons: buttons})

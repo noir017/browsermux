@@ -231,6 +231,35 @@ test('弹窗打开时，在弹窗里面复制', async t => {
   assert.ok(page.refocused, '复制后焦点要回到原来的地方');
 });
 
+test('打开服务器上的目录时，显示路径并可以复制', async t => {
+  const page = open(t);
+  page.socket.accept();
+  page.socket.receive({ type: 'path', path: '/srv/data/extensions' });
+  const box = page.window.document.body.find(node => node.tag === 'dialog');
+  assert.ok(box?.open);
+  assert.strictEqual(box.find(node => node.tag === 'input').value, '/srv/data/extensions');
+  page.window.document.activeElement = { closest: () => box, focus() {} };
+  page.window.document.execCommand = () => { page.copied.push(box.children.at(-1).value); return true; };
+  box.find(node => node.textContent === '复制路径').click();
+  await flush();
+  assert.deepStrictEqual(page.copied, ['/srv/data/extensions']);
+  box.find(node => node.textContent === '关闭').click();
+  assert.strictEqual(page.window.document.body.children.length, 0);
+});
+
+test('英文界面里，对话框自己的文字没有中文', async t => {
+  const page = open(t, { language: 'en-US' });
+  page.socket.accept();
+  for (const message of [
+    { type: 'path', path: '/srv' },
+    ...['open-file', 'open-dir', 'message'].map(kind => ({ type: 'dialog', dialog: { id: kind, kind, title: 'Title', filters: [] } })),
+  ]) {
+    page.socket.receive(message);
+    const box = page.window.document.body.children.at(-1);
+    assert.doesNotMatch(box.text, /[\u4e00-\u9fff]/, JSON.stringify(message));
+  }
+});
+
 test('提示跟随界面语言', async t => {
   const page = open(t, { language: 'en-US' });
   page.socket.accept();

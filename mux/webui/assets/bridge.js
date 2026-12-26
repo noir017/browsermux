@@ -142,6 +142,8 @@
         showDialog(message.dialog);
       } else if (message.type === 'dialog-closed') {
         dialogs.get(message.id)?.remove();
+      } else if (message.type === 'path') {
+        showPath(message.path);
       } else if (message.type === 'download') {
         const link = document.createElement('a');
         link.href = message.url;
@@ -297,33 +299,61 @@
     request.upload.onprogress = event => onProgress(event.loaded);
     request.onload = () => {
       if (request.status === 200) return resolve();
-      try { reject(JSON.parse(request.responseText).error); } catch { reject(`上传失败：HTTP ${request.status}`); }
+      try { reject(JSON.parse(request.responseText).error); } catch { reject(t(`上传失败：HTTP ${request.status}`, `Upload failed: HTTP ${request.status}`)); }
     };
-    request.onerror = () => reject('上传中断，请重试');
+    request.onerror = () => reject(t('上传中断，请重试', 'Upload interrupted, please try again'));
     request.send(file);
   });
 
+  // frame 搭出对话框的外框，内容由调用者放进 form。
+  const frame = (title, onCancel) => {
+    const error = element('p', { className: 'bmux-error' });
+    const actions = element('div', { className: 'bmux-actions' });
+    const form = element('form', { method: 'dialog' }, element('h2', { textContent: title }));
+    const box = element('dialog', { className: 'bmux-dialog' }, element('style', { textContent: style }), form);
+    box.addEventListener('cancel', event => { event.preventDefault(); onCancel(); });
+    return {
+      box, form, error,
+      button(text, primary, onClick) {
+        const node = element('button', { type: 'button', textContent: text, className: primary ? 'bmux-primary' : '', onclick: onClick });
+        actions.append(node);
+        return node;
+      },
+      open() {
+        form.append(error, actions);
+        document.body.append(box);
+        box.showModal();
+      },
+    };
+  };
+
+  // 服务器上的目录在网页里打不开，显示路径让用户自己去找。
+  const showPath = path => {
+    const { box, form, error, button, open } = frame(t('这个目录在服务器上', 'This folder is on the server'), () => box.remove());
+    form.append(
+      element('p', { textContent: t('网页打不开服务器上的目录，可以复制路径，到服务器上打开。', 'A web page can’t open folders on the server. Copy the path and open it there.') }),
+      element('input', { type: 'text', readOnly: true, value: path }),
+    );
+    button(t('关闭', 'Close'), false, () => box.remove());
+    const copy = button(t('复制路径', 'Copy path'), true, () => navigator.clipboard.writeText(path).then(
+      () => { copy.textContent = t('已复制', 'Copied'); },
+      reason => { error.textContent = String(reason.message ?? reason); },
+    ));
+    open();
+  };
+
   const showDialog = dialog => {
     if (dialogs.has(dialog.id)) return;
-    const error = element('p', { className: 'bmux-error' });
-    const form = element('form', { method: 'dialog' }, element('h2', { textContent: dialog.title || 'BrowserMux' }));
-    const box = element('dialog', { className: 'bmux-dialog' }, element('style', { textContent: style }), form);
-    const actions = element('div', { className: 'bmux-actions' });
-    const button = (text, primary, onClick) => {
-      const node = element('button', { type: 'button', textContent: text, className: primary ? 'bmux-primary' : '', onclick: onClick });
-      actions.append(node);
-      return node;
-    };
+    const { box, form, error, button, open } = frame(dialog.title || 'BrowserMux', () => finish(false));
     const finish = (ok, value) => {
       if (!answer(dialog.id, ok, value)) {
-        error.textContent = '连接断开，正在重连，请稍后再试';
+        error.textContent = t('连接断开，正在重连，请稍后再试', 'Disconnected. Reconnecting, please try again shortly');
         return;
       }
       box.remove();
     };
     const originalRemove = box.remove.bind(box);
     box.remove = () => { dialogs.delete(dialog.id); originalRemove(); };
-    box.addEventListener('cancel', event => { event.preventDefault(); finish(false); });
 
     if (dialog.message) form.append(element('p', { textContent: dialog.message }));
     if (dialog.kind === 'open-file') {
@@ -331,9 +361,9 @@
       const accept = patterns.some(item => item === '*' || item === '*.*') ? '' : patterns.map(item => item.replace(/^\*/, '')).join(',');
       const input = element('input', { type: 'file', multiple: Boolean(dialog.multiple), accept });
       const progress = element('progress', { hidden: true, value: 0 });
-      form.append(element('p', { textContent: '文件会上传到服务器后再处理。' }), input, progress);
-      button('取消', false, () => finish(false));
-      const confirm = button('上传', true, async () => {
+      form.append(element('p', { textContent: t('文件会上传到服务器后再处理。', 'The file is uploaded to the server first.') }), input, progress);
+      button(t('取消', 'Cancel'), false, () => finish(false));
+      const confirm = button(t('上传', 'Upload'), true, async () => {
         const files = [...input.files];
         const total = files.reduce((sum, file) => sum + file.size, 0);
         confirm.disabled = input.disabled = true;
@@ -358,18 +388,18 @@
     } else if (dialog.kind === 'open-dir') {
       const input = element('input', { type: 'text', value: dialog.default || '', placeholder: '/data/example' });
       const confirm = () => input.value.trim() && finish(true, input.value.trim());
-      form.append(element('p', { textContent: '填写服务器上的目录路径。' }), input);
+      form.append(element('p', { textContent: t('填写服务器上的目录路径。', 'Enter a folder path on the server.') }), input);
       form.onsubmit = event => { event.preventDefault(); confirm(); };
-      button('取消', false, () => finish(false));
-      button('确定', true, confirm);
+      button(t('取消', 'Cancel'), false, () => finish(false));
+      button(t('确定', 'OK'), true, confirm);
     } else {
       const buttons = dialog.buttons?.length ? dialog.buttons : ['确定'];
-      buttons.forEach((text, index) => button(text, index === 0, () => finish(true, text)));
+      // 后端按中文按钮名判断用户点了哪个，所以只翻译显示的文字。
+      const labels = { 是: t('是', 'Yes'), 否: t('否', 'No'), 确定: t('确定', 'OK') };
+      buttons.forEach((text, index) => button(labels[text] ?? text, index === 0, () => finish(true, text)));
     }
-    form.append(error, actions);
     dialogs.set(dialog.id, box);
-    document.body.append(box);
-    box.showModal();
+    open();
   };
 
   connect();

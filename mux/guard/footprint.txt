@@ -18,6 +18,7 @@
 2 backend/app_browser_fingerprint_page.go
 3 backend/app_browser_fingerprint_registry.go
 6 backend/app_extension_api.go
+2 backend/app_filesystem_api.go
 4 backend/app_instance_debug_ready.go
 10 backend/app_instance_dynamic_proxy.go
 6 backend/app_instance_launch_args.go

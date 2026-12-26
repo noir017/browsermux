@@ -257,3 +257,23 @@ func TestEveryBackupIsDownloaded(t *testing.T) {
 		}
 	}
 }
+
+// “打开目录”在网页上不能打开服务器的文件管理器：文件改为下载，目录显示路径。
+func TestOpeningPathsFromWeb(t *testing.T) {
+	app, page := openPage(t)
+	backup := page.call("BackupExportPackage").(map[string]any)["zipPath"].(string)
+	page.download()
+	page.call("OpenBackupPath", backup)
+	if name, size := page.download(); name != filepath.Base(backup) || size == 0 {
+		t.Errorf("备份历史里打开位置，下载到的是 %s（%d 字节）", name, size)
+	}
+
+	page.call("BrowserExtensionOpenManualDownloadDir")
+	guide, err := app.BrowserExtensionManualInstallGuide("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if message := page.next("path"); message["path"] != guide.DownloadDir {
+		t.Errorf("应当显示目录 %s: %v", guide.DownloadDir, message)
+	}
+}
