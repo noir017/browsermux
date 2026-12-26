@@ -3,7 +3,9 @@
 package backend
 
 import (
+	"os"
 	"os/exec"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"syscall"
@@ -88,5 +90,38 @@ func TestMuxResidualConnectorsAreStopped(t *testing.T) {
 		time.Sleep(200 * time.Millisecond)
 		env.app.stopRuntimeServices()
 		proxytest.Eventually(t, "退出程序时停掉", func() bool { return processGone(again) })
+	})
+}
+
+// 配置被清掉以后，同一个节点再启动时重新生成，照样走代理；节点不通时不能直连。
+func TestMuxConnectorsStartAfterConfigsAreRemoved(t *testing.T) {
+	forEachBridgeEngine(t, func(t *testing.T, env *bridgeCrashEnv) {
+		key := env.start("A").Key
+		dir := env.command(key).Dir
+		env.stop("A", key)
+		old := time.Now().AddDate(0, 0, -10)
+		files, err := os.ReadDir(dir)
+		if err != nil || len(files) == 0 {
+			t.Fatal(files, err)
+		}
+		for _, file := range files {
+			if err := os.Chtimes(filepath.Join(dir, file.Name()), old, old); err != nil {
+				t.Fatal(err)
+			}
+		}
+		env.app.muxPruneConnectorFiles(connectorDirInUse("windows"))
+		if _, err := os.Stat(dir); !os.IsNotExist(err) {
+			left, _ := os.ReadDir(dir)
+			t.Fatalf("过期的配置应当删干净，还剩 %v", left)
+		}
+		env.start("A")
+		if !env.online("A") {
+			t.Fatal("清理后再启动应当能访问")
+		}
+		hits := env.origin.Hits()
+		env.stopNode()
+		if env.online("A") || env.origin.Hits() != hits {
+			t.Fatal("节点下线后请求不应当到达网站")
+		}
 	})
 }

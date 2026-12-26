@@ -3,7 +3,6 @@ package proxy
 import (
 	"os"
 	"path/filepath"
-	"strings"
 )
 
 // 连接器的配置文件里有明文的账号密码，同目录的日志里也可能有，只允许自己访问。
@@ -29,15 +28,3 @@ func writePrivateFile(path string, data []byte) error {
 
 // WorkdirRoot 是存放 mieru 配置的目录。
 func (m *MieruManager) WorkdirRoot() string { return filepath.Dir(m.resolveWorkdir("key")) }
-
-// UsesWorkdir 表示目录属于正在运行的 mieru。配置路径通过环境变量传入，从命令行里看不出来。
-func (m *MieruManager) UsesWorkdir(dir string) bool {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	for key, bridge := range m.Bridges {
-		if bridge != nil && strings.EqualFold(key, filepath.Base(dir)) {
-			return true
-		}
-	}
-	return false
-}

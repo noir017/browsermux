@@ -112,7 +112,7 @@ func (a *App) stopRuntimeServices() {
 			a.singboxMgr.StopAll()
 		}
 		a.mieruMgr.Stop()
-		a.muxStopResidualConnectors()
+		a.muxCleanConnectors()
 	})
 }
 

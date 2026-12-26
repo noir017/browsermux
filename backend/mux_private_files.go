@@ -15,14 +15,29 @@ type proxyWorkdir struct {
 }
 
 // proxyWorkdirs 列出各个连接器存放配置的目录。里面有明文账号密码，过期的都要清掉。
+// inUse 按命令行判断目录有没有进程在用；mieru 的命令行里没有路径，另外按运行记录判断。
 func (a *App) proxyWorkdirs(inUse func(string) bool) []proxyWorkdir {
 	root := a.browserMgr.ResolveRelativePath(a.config.Browser.UserDataRoot)
 	dirs := []proxyWorkdir{}
-	for _, name := range []string{"_xray", "_singbox", "_mihomo"} {
-		dirs = append(dirs, proxyWorkdir{filepath.Join(root, name), inUse})
+	add := func(path string, managed func(string) bool) {
+		dirs = append(dirs, proxyWorkdir{path, func(dir string) bool { return inUse(dir) || managed(dir) }})
 	}
+	unmanaged := func(string) bool { return false }
+	xray, singbox, mihomo := unmanaged, unmanaged, unmanaged
+	if a.xrayMgr != nil {
+		xray = a.xrayMgr.UsesWorkdir
+	}
+	if a.singboxMgr != nil {
+		singbox = a.singboxMgr.UsesWorkdir
+	}
+	if a.clashMgr != nil {
+		mihomo = a.clashMgr.UsesWorkdir
+	}
+	add(filepath.Join(root, "_xray"), xray)
+	add(filepath.Join(root, "_singbox"), singbox)
+	add(filepath.Join(root, "_mihomo"), mihomo)
 	if a.mieruMgr != nil {
-		dirs = append(dirs, proxyWorkdir{a.mieruMgr.WorkdirRoot(), func(dir string) bool { return inUse(dir) || a.mieruMgr.UsesWorkdir(dir) }})
+		add(a.mieruMgr.WorkdirRoot(), a.mieruMgr.UsesWorkdir)
 	}
 	return dirs
 }
