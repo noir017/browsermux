@@ -53,11 +53,8 @@ func (a *App) SaveBrowserSettings(settings BrowserSettings) error {
 	a.config.Browser.RestoreLastSession = settings.RestoreLastSession
 	connectorType := config.NormalizeBrowserConnectorType(settings.DefaultConnectorType)
 	a.config.Browser.DefaultConnectorType = connectorType
-	a.config.Browser.MaxConcurrentInstances = settings.MaxConcurrentInstances
+	a.setInstanceLaunchLimit(settings.MaxConcurrentInstances)
 	a.config.Browser.BridgeCustomDNS = customDNS
-	if a.config.Browser.MaxConcurrentInstances < 0 {
-		a.config.Browser.MaxConcurrentInstances = 0
-	}
 	if settings.StartReadyTimeoutMs > 0 {
 		a.config.Browser.StartReadyTimeoutMs = settings.StartReadyTimeoutMs
 	} else if a.config.Browser.StartReadyTimeoutMs <= 0 {

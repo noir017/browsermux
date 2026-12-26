@@ -126,7 +126,7 @@ func TestInstanceLaunchGateAppliesUpdatedLimitToQueuedRequest(t *testing.T) {
 	case <-time.After(100 * time.Millisecond):
 	}
 
-	app.config.Browser.MaxConcurrentInstances = 2
+	app.setInstanceLaunchLimit(2)
 	select {
 	case result := <-granted:
 		if !result.queued {

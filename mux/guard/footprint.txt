@@ -12,7 +12,7 @@
 8 backend/app_backup_runtime.go
 1 backend/app_backup_scheduler.go
 12 backend/app_bridge_refs.go
-11 backend/app_browser_config_api.go
+16 backend/app_browser_config_api.go
 2 backend/app_browser_fingerprint_check.go
 7 backend/app_browser_fingerprint_matrix.go
 2 backend/app_browser_fingerprint_page.go
@@ -22,6 +22,7 @@
 4 backend/app_instance_debug_ready.go
 10 backend/app_instance_dynamic_proxy.go
 6 backend/app_instance_launch_args.go
+10 backend/app_instance_launch_gate.go
 6 backend/app_instance_process_control.go
 9 backend/app_instance_runtime_recovery.go
 16 backend/app_instance_start.go

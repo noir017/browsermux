@@ -64,6 +64,9 @@ func (a *App) instanceLaunchLimit() int {
 	if a == nil || a.config == nil {
 		return 0
 	}
+	gate := a.launchGate()
+	gate.mu.Lock() // 设置里改上限时也拿这把锁
+	defer gate.mu.Unlock()
 	if a.config.Browser.MaxConcurrentInstances <= 0 {
 		return 0 // 0/负数 = 不限制
 	}
@@ -79,10 +82,10 @@ func (a *App) launchGate() *instanceLaunchGate {
 
 // releaseInstanceLaunchSlot 供停止路径调用：实例停止即归还名额并唤醒排队请求。
 func (a *App) releaseInstanceLaunchSlot(profileId string) {
-	if a == nil || a.instanceGate == nil {
+	if a == nil {
 		return
 	}
-	a.instanceGate.release(profileId)
+	a.launchGate().release(profileId)
 }
 
 // retainInstanceLaunchSlot 将已在运行的恢复实例计入并发上限。
@@ -137,6 +140,7 @@ func (a *App) acquireInstanceLaunchSlot(profileId string) (release func(), queue
 			a.emitRuntimeEvent("instance:launch:admitted", map[string]interface{}{"profileId": profileId})
 			return func() { gate.release(profileId) }, queued
 		}
+		wake := gate.releaseCh // 放锁之后再读，会漏掉刚刚发生的释放
 		if !queued {
 			queued = true
 			gate.waiting++
@@ -151,7 +155,7 @@ func (a *App) acquireInstanceLaunchSlot(profileId string) (release func(), queue
 			gate.mu.Unlock()
 		}
 		select {
-		case <-gate.releaseCh:
+		case <-wake:
 		case <-time.After(300 * time.Millisecond):
 			// 轮询兜底：limit 被调大等外部变化也能及时放行。
 		}
