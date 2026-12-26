@@ -54,7 +54,7 @@ function open(t, { language, methods = ['Save', 'Load'], ...globals } = {}) {
     accept(now = Date.now()) { this.readyState = 1; this.onopen?.(); this.receive({ type: 'subscribed', seq: 0, now }); }
     drop() { this.readyState = 3; this.onclose?.(); }
   }
-  const document = { body: new Node('body'), createElement: tag => new Node(tag), execCommand: () => { page.copied.push(document.body.children.at(-1).value); return true; } };
+  const document = { body: new Node('body'), createElement: tag => new Node(tag), execCommand: () => { if (page.copyFails) return false; page.copied.push(document.body.children.at(-1).value); return true; } };
   const storage = { app_settings: language && JSON.stringify({ language }) };
   const window = {
     crypto: globalThis.crypto, WebSocket: FakeSocket, document, console, AbortController, AbortSignal, URL,
@@ -202,6 +202,33 @@ test('断开期间后台刷新失败，不逐条记进通知中心', async t => 
   const error = await page.app.Load().catch(reason => reason);
   assert.strictEqual(reported(error), false);
   assert.strictEqual(reported('别的错误'), true);
+});
+
+test('用 http://IP 打开时没有剪贴板接口，补一个能用的', async t => {
+  const page = open(t);
+  await page.window.navigator.clipboard.writeText('快捷码');
+  assert.deepStrictEqual(page.copied, ['快捷码']);
+  assert.strictEqual(page.window.document.body.children.length, 0, '用完要清理');
+  page.copyFails = true;
+  await assert.rejects(page.window.navigator.clipboard.writeText('x'), '复制失败时不能当作成功');
+  assert.strictEqual(await page.window.runtime.ClipboardSetText('x'), false);
+});
+
+test('浏览器自带剪贴板接口时不替换', async t => {
+  const own = { writeText: async () => {} };
+  assert.strictEqual(open(t, { navigator: { clipboard: own } }).window.navigator.clipboard, own);
+});
+
+test('弹窗打开时，在弹窗里面复制', async t => {
+  // 弹窗外面的内容不能获得焦点，选不中就复制不了。
+  const page = open(t);
+  const modal = new Node('dialog');
+  page.window.document.activeElement = { closest: selector => /dialog/.test(selector) ? modal : null, focus() { page.refocused = true; } };
+  let inside = false;
+  page.window.document.execCommand = () => { inside = modal.children.length === 1; return true; };
+  await page.window.navigator.clipboard.writeText('x');
+  assert.ok(inside);
+  assert.ok(page.refocused, '复制后焦点要回到原来的地方');
 });
 
 test('提示跟随界面语言', async t => {

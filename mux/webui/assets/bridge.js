@@ -208,16 +208,30 @@
     listeners.delete(name);
     subscribe();
   };
+  // 用 http://IP 打开时，浏览器不提供剪贴板接口，用老办法复制。
   const copyFallback = text => {
-    const area = document.createElement('textarea');
-    area.value = text;
-    area.style.cssText = 'position:fixed;opacity:0';
-    document.body.append(area);
+    const focused = document.activeElement;
+    const area = element('textarea', { value: text });
+    area.style = 'position:fixed;opacity:0';
+    // 弹窗打开时，外面的内容不能获得焦点，选不中就复制不了。
+    (focused?.closest('dialog, [role="dialog"], [aria-modal="true"]') || document.body).append(area);
     area.select();
     const copied = document.execCommand('copy');
     area.remove();
+    focused?.focus({ preventScroll: true });
     return copied;
   };
+  if (!navigator.clipboard) {
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: {
+        writeText: async text => {
+          if (!copyFallback(text)) throw new Error(t('复制失败，请手动选中复制', 'Copy failed. Select the text and copy it manually'));
+        },
+        readText: async () => { throw new Error(t('用 http 地址打开时不能读取剪贴板', 'The clipboard can’t be read over http')); },
+      },
+    });
+  }
   const runtime = {
     EventsOnMultiple(name, callback, left) {
       const listener = { callback, left };
@@ -243,7 +257,7 @@
     ClipboardSetText: async text => {
       try { await navigator.clipboard.writeText(text); return true; } catch { return copyFallback(text); }
     },
-    ClipboardGetText: async () => navigator.clipboard?.readText().catch(() => '') ?? '',
+    ClipboardGetText: () => navigator.clipboard.readText().catch(() => ''),
     WindowReload: () => location.reload(),
     WindowReloadApp: () => location.reload(),
     WindowSetTitle: title => { document.title = title; },
