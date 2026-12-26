@@ -141,6 +141,7 @@
 7 frontend/src/modules/browser/api/proxies.ts
 2 frontend/src/modules/browser/api/settings.ts
 2 frontend/src/modules/browser/components/BrowserListLayout.tsx
+8 frontend/src/modules/browser/components/FingerprintPanel.tsx
 2 frontend/src/modules/browser/components/LaunchServerStatusBlock.tsx
 3 frontend/src/modules/browser/components/ProxyImportModal.tsx
 8 frontend/src/modules/browser/pages/BrowserDetailPage.tsx

@@ -64,7 +64,7 @@ go run ./mux/cmd/kernelcheck -kernel clearcote -dir <内核目录>
 
 参数规则：实例里保存的是统一写法（与 fingerprint-chromium 相同），启动时按规则转换。没有写明的参数原样传递，并在能力表里标为「未验证」；只有 `--disable-non-proxied-udp` 会默认换成 Chromium 的标准写法 `--webrtc-ip-handling-policy=disable_non_proxied_udp`。
 
-WebRTC 默认会绕过代理直连，暴露真实 IP。所以不管哪种内核，走代理的实例启动时都会补上 `--webrtc-ip-handling-policy=disable_non_proxied_udp`；实例里自己写了 `--webrtc-ip-handling-policy` 的，以实例为准。
+WebRTC 默认会绕过代理直连，暴露真实 IP。所以不管哪种内核，走代理的实例启动时都用 `--webrtc-ip-handling-policy=disable_non_proxied_udp`。实例里选了别的 WebRTC 策略（「仅公网接口」「公网+私网接口」、`default` 等）也会换成它：这些策略都会绕过代理，网站能拿到本机 IP。只有直连的实例按自己选的策略执行。
 
 ```json
 { "name": "--fingerprint-touch-points", "label": "触控点", "action": "rename", "to": "--fingerprint-max-touch-points" }

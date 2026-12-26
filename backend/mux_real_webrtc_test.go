@@ -16,6 +16,7 @@ import (
 	"ant-chrome/backend/internal/browser"
 	"ant-chrome/backend/internal/config"
 	"ant-chrome/mux/kernel"
+	"ant-chrome/mux/proxytest"
 )
 
 // TestRealKernelsWebRTC 用真实内核确认走代理时 WebRTC 不会直连，环境变量的用法见 TestRealKernels。
@@ -79,6 +80,15 @@ func testRealKernelWebRTC(t *testing.T, id, coreDir string) {
 		{"类型错认成 fingerprint-chromium", kernel.FingerprintChromium, proxy.URL, generic, false},
 		{"照文档加的内核", "mine", proxy.URL, generic, false},
 		{"照文档加的内核，没有写 WebRTC 参数", "mine", proxy.URL, none, false},
+		// 实例自己选了会直连的策略，走代理时也不能露出 IP。
+		{"选了只用默认网卡", id, proxy.URL, []string{"--webrtc-ip-handling-policy=default_public_interface_only"}, false},
+		{"选了默认网卡加内网地址", id, proxy.URL, []string{"--webrtc-ip-handling-policy=default_public_and_private_interfaces"}, false},
+		{"选了不限制", id, proxy.URL, []string{"--webrtc-ip-handling-policy=default"}, false},
+		{"值写错了", id, proxy.URL, []string{"--webrtc-ip-handling-policy=disable-non-proxied-udp"}, false},
+		{"单横线", id, proxy.URL, []string{"-webrtc-ip-handling-policy=default"}, false},
+		{"写了两次", id, proxy.URL, []string{"--webrtc-ip-handling-policy=disable_non_proxied_udp", "--webrtc-ip-handling-policy=default"}, false},
+		{"旧写法", id, proxy.URL, []string{"--force-webrtc-ip-handling-policy=default"}, false},
+		{"代理断开以后", id, proxy.URL, []string{"--webrtc-ip-handling-policy=default_public_interface_only"}, false}, // 会关掉代理，放在最后
 	} {
 		t.Run(item.name, func(t *testing.T) {
 			app.browserMgr.CoreDAO = &browserCoreDAOStub{list: []browser.Core{{CoreId: "k", CoreName: id, CorePath: coreDir, CoreBackend: item.backend, IsDefault: true}}}
@@ -98,16 +108,24 @@ func testRealKernelWebRTC(t *testing.T, id, coreDir string) {
 				}
 			}()
 			before := proxied.Load()
-			packets, detail := countDirectUDP(t, started.DebugPort, item.proxy != "direct://")
+			packets, leaked, detail := countDirectUDP(t, started.DebugPort, item.proxy != "direct://")
 			if item.proxy != "direct://" && proxied.Load() == before {
 				t.Fatal("网页没有走测试代理，结果没有意义")
 			}
-			t.Logf("直连 UDP 包 %d 个，%s", packets, detail)
-			if item.leaks && packets == 0 {
-				t.Fatal("直连时也收不到 UDP 包，测法失效")
+			t.Logf("直连 UDP 包 %d 个，网页拿到的本机地址 %v，%s", packets, leaked, detail)
+			if item.leaks && (packets == 0 || len(leaked) == 0) {
+				t.Fatal("直连时也收不到 UDP 包，或者网页拿不到地址，测法失效")
 			}
-			if !item.leaks && packets > 0 {
+			if !item.leaks && (packets > 0 || len(leaked) > 0) {
 				t.Errorf("走代理时 WebRTC 仍然直连，真实 IP 会暴露\n启动参数: %q", started.LastLaunchArgs)
+			}
+			if item.name != "代理断开以后" {
+				return
+			}
+			proxy.CloseClientConnections()
+			proxy.Close()
+			if packets, leaked, detail := countDirectUDP(t, started.DebugPort, false); packets > 0 || len(leaked) > 0 {
+				t.Errorf("代理断开以后 WebRTC 直连了：%d 个包，%s", packets, detail)
 			}
 		})
 	}
@@ -132,29 +150,16 @@ func realKernelRoot(t *testing.T) string {
 	return root
 }
 
-// countDirectUDP 让网页向本机的 STUN 地址建立 WebRTC 连接，返回绕过代理直接到达的包数。
-func countDirectUDP(t *testing.T, debugPort int, throughProxy bool) (int32, string) {
+// countDirectUDP 让网页向本机的假 STUN 建立 WebRTC 连接，返回绕过代理直接到达的包数，和网页因此拿到的本机地址。
+func countDirectUDP(t *testing.T, debugPort int, throughProxy bool) (packets int32, leaked []string, detail string) {
 	t.Helper()
-	conn, err := net.ListenPacket("udp4", ":0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer conn.Close()
-	var packets atomic.Int32
-	go func() {
-		buffer := make([]byte, 2048)
-		for {
-			if _, _, err := conn.ReadFrom(buffer); err != nil {
-				return
-			}
-			packets.Add(1)
-		}
-	}()
-	servers := []string{fmt.Sprintf("'stun:127.0.0.1:%d'", conn.LocalAddr().(*net.UDPAddr).Port)}
+	stun := proxytest.NewSTUN(t)
+	servers, local := []string{fmt.Sprintf("'stun:127.0.0.1:%d'", stun.Port)}, []string{}
 	addrs, _ := net.InterfaceAddrs()
 	for _, addr := range addrs {
 		if ip, ok := addr.(*net.IPNet); ok && ip.IP.To4() != nil && !ip.IP.IsLoopback() {
-			servers = append(servers, fmt.Sprintf("'stun:%s:%d'", ip.IP, conn.LocalAddr().(*net.UDPAddr).Port))
+			servers = append(servers, fmt.Sprintf("'stun:%s:%d'", ip.IP, stun.Port))
+			local = append(local, ip.IP.String())
 		}
 	}
 	if throughProxy {
@@ -174,5 +179,11 @@ func countDirectUDP(t *testing.T, debugPort int, throughProxy bool) (int32, stri
 	if err != nil {
 		t.Fatal(err)
 	}
-	return packets.Load(), fmt.Sprint(result)
+	detail = fmt.Sprint(result)
+	for _, ip := range local {
+		if strings.Contains(detail, " "+ip+" ") {
+			leaked = append(leaked, ip)
+		}
+	}
+	return stun.Packets(), leaked, detail
 }

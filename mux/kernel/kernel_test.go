@@ -397,7 +397,13 @@ func TestPrepareLaunchKeepsWebRTCInProxy(t *testing.T) {
 			"没写策略":     {[]string{proxy, "about:blank"}, true},
 			"写了通用参数":   {[]string{proxy, "--disable-non-proxied-udp"}, true},
 			"自动配置脚本":   {[]string{"--proxy-pac-url=http://127.0.0.1/p.pac"}, true},
-			"用户自己选了策略": {[]string{proxy, "--webrtc-ip-handling-policy=default"}, false},
+			"选了只用默认网卡": {[]string{proxy, "--webrtc-ip-handling-policy=default_public_interface_only"}, true},
+			"选了不限制":    {[]string{"--webrtc-ip-handling-policy=default", proxy}, true},
+			"值写错了":     {[]string{proxy, "--webrtc-ip-handling-policy=disable-non-proxied-udp"}, true},
+			"单横线":      {[]string{proxy, "-webrtc-ip-handling-policy=default"}, true},
+			"旧写法":      {[]string{proxy, "--force-webrtc-ip-handling-policy=default"}, true},
+			"写了两次":     {[]string{policy, proxy, "--webrtc-ip-handling-policy=default", policy}, true},
+			"已经是对的":    {[]string{proxy, "--lang=en-US", policy, "about:blank"}, true},
 			"不走代理":     {[]string{"--no-proxy-server", "about:blank"}, false},
 		} {
 			input := slices.Clone(item.args)
@@ -405,18 +411,24 @@ func TestPrepareLaunchKeepsWebRTCInProxy(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			count := 0
-			for _, arg := range launch.Args {
-				if arg == policy {
-					count++
-				}
-			}
-			if item.want && count != 1 || !item.want && count != 0 {
+			policies := slices.DeleteFunc(slices.Clone(launch.Args), func(arg string) bool { return !strings.Contains(arg, "ip-handling-policy") })
+			if item.want && !slices.Equal(policies, []string{policy}) || !item.want && len(policies) != 0 {
 				t.Errorf("%s，%s：启动参数 %q", spec.ID, name, launch.Args)
 			}
 			if !reflect.DeepEqual(input, item.args) {
 				t.Errorf("%s，%s：不能改动传入的参数", spec.ID, name)
 			}
+		}
+	}
+}
+
+// 不走代理时没有要保护的地址，实例选什么就是什么。
+func TestPrepareLaunchKeepsChosenWebRTCWhenDirect(t *testing.T) {
+	const chosen = "--webrtc-ip-handling-policy=default_public_interface_only"
+	for _, spec := range NewRegistry().List() {
+		launch, err := spec.PrepareLaunch("/k/chrome", []string{"--no-proxy-server", chosen}, nil)
+		if err != nil || !slices.Contains(launch.Args, chosen) {
+			t.Errorf("%s：启动参数 %q，%v", spec.ID, launch.Args, err)
 		}
 	}
 }

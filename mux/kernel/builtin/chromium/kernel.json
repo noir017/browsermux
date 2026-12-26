@@ -38,7 +38,7 @@
       {"name": "--lang", "label": "语言"},
       {"name": "--accept-lang", "label": "Accept-Language"},
       {"name": "--window-size", "label": "窗口大小"},
-      {"name": "--webrtc-ip-handling-policy", "label": "WebRTC 策略"},
+      {"name": "--webrtc-ip-handling-policy", "label": "WebRTC 策略", "hint": "走代理时一律按 disable_non_proxied_udp 执行，其他取值只在直连时生效"},
       {"name": "--disable-non-proxied-udp", "label": "WebRTC", "action": "rename", "to": "--webrtc-ip-handling-policy=disable_non_proxied_udp"},
       {"name": "--fingerprint-locale", "label": "语言", "action": "rename", "to": "--lang"},
       {"name": "--timezone", "label": "时区", "action": "drop", "hint": "可以改系统时区或用自动化脚本设置"},

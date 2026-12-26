@@ -243,8 +243,8 @@ const HARDWARE_CONCURRENCY_OPTIONS = [
 const WEBRTC_OPTIONS = [
   { value: '', label: '不设置' },
   { value: 'disable_non_proxied_udp', label: '禁用非代理 UDP' },
-  { value: 'default_public_interface_only', label: '仅公网接口' },
-  { value: 'default_public_and_private_interfaces', label: '公网+私网接口' },
+  { value: 'default_public_interface_only', label: '仅公网接口（直连时生效）' },
+  { value: 'default_public_and_private_interfaces', label: '公网+私网接口（直连时生效）' },
 ]
 
 const NOISE_OPTIONS = [
@@ -283,7 +283,7 @@ const ADVANCED_ARG_HELP_ROWS = [
   { arg: '--window-size=<w,h>', usage: '启动窗口外框尺寸；检测比对 outerWidth/outerHeight', example: '--window-size=1600,900' },
   { arg: '--fingerprint-hardware-concurrency=<n>', usage: 'CPU 核心数；1 到 128 的整数', example: '--fingerprint-hardware-concurrency=8' },
   { arg: '--disable-non-proxied-udp', usage: 'WebRTC 防泄漏；禁用非代理 UDP', example: '--disable-non-proxied-udp' },
-  { arg: '--webrtc-ip-handling-policy=<policy>', usage: 'WebRTC 策略；用于更细的 IP 暴露控制', example: '--webrtc-ip-handling-policy=default_public_interface_only' },
+  { arg: '--webrtc-ip-handling-policy=<policy>', usage: 'WebRTC 策略；只在直连时生效，走代理时一律禁用非代理 UDP', example: '--webrtc-ip-handling-policy=default_public_interface_only' },
   { arg: '--fingerprinting-canvas-image-data-noise', usage: '启用 Canvas ImageData 噪声；页面只能观察 Canvas Hash', example: '--fingerprinting-canvas-image-data-noise' },
   { arg: '--fingerprinting-client-rects-noise', usage: '启用 ClientRects 噪声；页面只能观察 ClientRects Hash', example: '--fingerprinting-client-rects-noise' },
   { arg: '--disable-spoofing=<items>', usage: '禁用指定伪装项；可选 font、audio、canvas、clientrects、gpu', example: '--disable-spoofing=font,audio' },
@@ -593,7 +593,7 @@ export function FingerprintPanel({ value, onChange, capabilityTable }: Fingerpri
           <FormItem label={<CapabilityFieldLabel label="CPU 核心数" hint={getFieldHint('hardwareConcurrency')} />}>
             <Select value={config.hardwareConcurrency ?? ''} onChange={e => update({ hardwareConcurrency: e.target.value || undefined })} options={HARDWARE_CONCURRENCY_OPTIONS} />
           </FormItem>
-          <FormItem label={<CapabilityFieldLabel label="WebRTC 策略" hint={getFieldHint('webrtcPolicy')} />}>
+          <FormItem label={<CapabilityFieldLabel label="WebRTC 策略" hint={getFieldHint('webrtcPolicy')} />} hint="走代理时一律按「禁用非代理 UDP」执行，否则网站能拿到本机 IP。其他选项只在直连时生效。">
             <Select value={config.webrtcPolicy ?? ''} onChange={e => update({ webrtcPolicy: e.target.value || undefined })} options={WEBRTC_OPTIONS} />
           </FormItem>
         </div>

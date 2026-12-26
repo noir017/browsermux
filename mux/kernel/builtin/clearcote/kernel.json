@@ -71,7 +71,7 @@
       {"name": "--accept-lang", "label": "Accept-Language"},
       {"name": "--window-size", "label": "窗口大小"},
       {"name": "--webrtc-ip", "label": "WebRTC 出口 IP"},
-      {"name": "--webrtc-ip-handling-policy", "label": "WebRTC 策略"},
+      {"name": "--webrtc-ip-handling-policy", "label": "WebRTC 策略", "hint": "走代理时一律按 disable_non_proxied_udp 执行，其他取值只在直连时生效"},
       {"name": "--disable-gpu-fingerprint", "label": "GPU 伪装开关"},
       {"name": "--disable-gpu-string-spoof", "label": "保留真实 GPU 名称"},
       {"name": "--disable-canvas-noise", "label": "关闭 Canvas 噪声"},

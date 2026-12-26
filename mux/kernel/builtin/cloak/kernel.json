@@ -91,7 +91,7 @@
       {"name": "--window-size", "label": "窗口大小"},
       {"name": "--lang", "label": "语言（Chromium 原生）"},
       {"name": "--accept-lang", "label": "Accept-Language（Chromium 原生）"},
-      {"name": "--webrtc-ip-handling-policy", "label": "WebRTC 策略（Chromium 原生）"},
+      {"name": "--webrtc-ip-handling-policy", "label": "WebRTC 策略（Chromium 原生）", "hint": "走代理时一律按 disable_non_proxied_udp 执行，其他取值只在直连时生效"},
       {"name": "--disable-non-proxied-udp", "label": "WebRTC", "action": "ignored", "hint": "实测 Cloak 146 默认就不建立 UDP 连接；要写明策略请用 --webrtc-ip-handling-policy=disable_non_proxied_udp"},
       {"name": "--disable-spoofing", "label": "排除伪装", "action": "ignored", "hint": "请改用 --fingerprint-noise=false"},
       {"name": "--disable-gpu-fingerprint", "label": "GPU 伪装开关", "action": "ignored", "hint": "请改用 --fingerprint-gpu-vendor 和 --fingerprint-gpu-renderer"},
