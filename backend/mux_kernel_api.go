@@ -115,7 +115,7 @@ func (a *App) muxCheckCore(ctx context.Context, core BrowserCore) (kernel.Report
 		return kernel.Report{}, err
 	}
 	report, err := check.Run(ctx, check.Options{
-		Spec: spec, Executable: exe, Version: a.muxCoreIdentity(core), Env: core.CoreEnv, ExtraArgs: a.muxHostArgs(),
+		Spec: spec, Executable: exe, Version: a.muxCoreIdentity(core), Env: core.CoreEnv, ExtraArgs: a.muxHostArgs(), Owner: a.muxCheckOwner(),
 	})
 	if err != nil {
 		return report, err

@@ -33,6 +33,7 @@ func (a *App) startup(ctx context.Context) {
 	a.applyRuntimeConfig(cfg.Runtime)
 
 	log := a.startupInitLogger(ctx, cfg)
+	a.muxStopLeftoverChecks() // 要在下一步之前：Windows 上有浏览器开着时，下一步什么都不清
 	if err := killResidualRuntimeProcesses(a.appRoot); err != nil {
 		log.Warn("清理上次异常退出遗留的代理进程失败", logger.F("error", err))
 	}

@@ -51,7 +51,7 @@
 1 backend/app_runtime_events.go
 16 backend/app_shutdown.go
 15 backend/app_snapshot_api.go
-19 backend/app_startup.go
+20 backend/app_startup.go
 8 backend/app_update.go
 8 backend/app_utils.go
 12 backend/automation_retention.go

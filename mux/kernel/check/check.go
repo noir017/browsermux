@@ -35,6 +35,8 @@ type Options struct {
 	Env     []string
 	// ExtraArgs 是当前环境启动浏览器必须带的参数，例如容器里的 --no-sandbox。
 	ExtraArgs []string
+	// Owner 标明是哪个程序在检测，写进临时目录的名字，见 leftover.go。
+	Owner string
 }
 
 // Run 检测一个内核。只有内核完全启动不起来时才返回错误，单项失败记录在报告里。
@@ -52,7 +54,7 @@ func Run(ctx context.Context, options Options) (kernel.Report, error) {
 	}
 	options.Executable = executable
 
-	workDir, err := os.MkdirTemp("", "browsermux-check-")
+	workDir, err := os.MkdirTemp("", workDirPrefix(options.Owner))
 	if err != nil {
 		return report, fmt.Errorf("创建检测目录失败: %w", err)
 	}
