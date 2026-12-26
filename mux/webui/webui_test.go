@@ -43,21 +43,21 @@ func (t *target) Panic()                           { panic("坏了") }
 func (t *target) Bad() any                         { return func() {} }
 func (t *target) unexported()                      {} //nolint:unused // 确认不会暴露
 func (t *target) PickFile() (string, error) {
-	return first(t.server.CurrentCall().OpenFiles("选文件", nil, false))
+	return first(CurrentCall().OpenFiles("选文件", nil, false))
 }
 func (t *target) PickDir() (string, error) {
-	return t.server.CurrentCall().OpenDirectory("选目录", "/x")
+	return CurrentCall().OpenDirectory("选目录", "/x")
 }
 func (t *target) Ask() (string, error) {
-	return t.server.CurrentCall().Message("问", "继续？", []string{"是", "否"})
+	return CurrentCall().Message("问", "继续？", []string{"是", "否"})
 }
 func (t *target) OutsideCall() bool {
 	done := make(chan bool)
-	go func() { done <- t.server.CurrentCall() == nil }()
+	go func() { done <- CurrentCall() == nil }()
 	return <-done
 }
 func (t *target) Export(name string) (string, error) {
-	path, err := t.server.CurrentCall().SaveFile(name)
+	path, err := CurrentCall().SaveFile(name)
 	if err != nil {
 		return "", err
 	}

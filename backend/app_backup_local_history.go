@@ -154,6 +154,7 @@ func (a *App) backupResolveLocalPackagePath(defaultName, title string) (string, 
 			return "", false, fmt.Errorf("配置的本地备份路径不是目录，请重新配置: %s", resolvedDirectory)
 		}
 		path, err := backupNextAvailablePackagePath(resolvedDirectory, defaultName)
+		muxDownloadFromWeb(path)
 		return path, false, err
 	}
 

@@ -42,7 +42,6 @@ type Server struct {
 	options   Options
 	auth      auth
 	methods   methodSet
-	calls     callTable
 	pages     pageTable
 	downloads downloadTable
 	bridge    []byte
@@ -75,9 +74,6 @@ func (s *Server) SetPasswordHash(hash string) { s.auth.setHash(hash) }
 
 // Publish 把后端事件发给打开的网页。
 func (s *Server) Publish(name string, data ...any) { s.pages.publish(name, data) }
-
-// CurrentCall 返回当前协程正在处理的网页调用；不是从网页调用时返回 nil。
-func (s *Server) CurrentCall() *Call { return s.calls.current() }
 
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) { s.handler.ServeHTTP(w, r) }
 

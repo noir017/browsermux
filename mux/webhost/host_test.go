@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"io"
 	"net"
 	"net/http"
 	"net/http/cookiejar"
@@ -13,6 +14,8 @@ import (
 	"testing"
 	"testing/fstest"
 	"time"
+
+	"github.com/gorilla/websocket"
 
 	"ant-chrome/backend"
 )
@@ -134,4 +137,123 @@ func freeAddress(t *testing.T) string {
 	}
 	defer listener.Close()
 	return listener.Addr().String()
+}
+
+// webPage 登录并打开一个页面，用来调用后端函数、接收服务器发来的消息。
+type webPage struct {
+	t        *testing.T
+	url      string
+	client   *http.Client
+	messages chan map[string]any
+}
+
+const testPage = "0123456789abcdef0123456789abcdef"
+
+func openPage(t *testing.T) (*backend.App, *webPage) {
+	t.Helper()
+	root := t.TempDir()
+	t.Setenv(EnvListen, "127.0.0.1:0")
+	t.Setenv(EnvPassword, testPassword)
+	app := backend.NewApp(root, "test")
+	ctx, host, err := Attach(context.Background(), Options{App: app, Target: app, AppRoot: root, Assets: fstest.MapFS{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	backend.Start(app, ctx)
+	t.Cleanup(func() { backend.Stop(app, ctx) })
+	url, err := host.Start()
+	if err != nil {
+		t.Fatal(err)
+	}
+	jar, _ := cookiejar.New(nil)
+	page := &webPage{t: t, url: url, client: &http.Client{Jar: jar, Timeout: 30 * time.Second}, messages: make(chan map[string]any, 100)}
+	body, _ := json.Marshal(map[string]string{"password": testPassword})
+	response, err := page.client.Post(url+"/__mux/login", "application/json", bytes.NewReader(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = response.Body.Close()
+	header := http.Header{}
+	for _, cookie := range jar.Cookies(response.Request.URL) {
+		header.Add("Cookie", cookie.String())
+	}
+	conn, _, err := websocket.DefaultDialer.Dial(strings.Replace(url, "http", "ws", 1)+"/__mux/socket?page="+testPage, header)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = conn.Close() })
+	go func() {
+		for {
+			var message map[string]any
+			if conn.ReadJSON(&message) != nil {
+				return
+			}
+			page.messages <- message
+		}
+	}()
+	_ = conn.WriteJSON(map[string]any{"type": "subscribe"})
+	page.next("subscribed")
+	return app, page
+}
+
+func (p *webPage) next(kind string) map[string]any {
+	p.t.Helper()
+	for timeout := time.After(5 * time.Second); ; {
+		select {
+		case message := <-p.messages:
+			if message["type"] == kind {
+				return message
+			}
+		case <-timeout:
+			p.t.Fatalf("没有收到 %s", kind)
+		}
+	}
+}
+
+func (p *webPage) call(method string, args ...any) any {
+	p.t.Helper()
+	if args == nil {
+		args = []any{}
+	}
+	body, _ := json.Marshal(args)
+	request, _ := http.NewRequest("POST", p.url+"/__mux/rpc/"+method, bytes.NewReader(body))
+	request.Header.Set("X-Mux-Page", testPage)
+	response, err := p.client.Do(request)
+	if err != nil {
+		p.t.Fatal(err)
+	}
+	defer response.Body.Close()
+	var reply map[string]any
+	if err := json.NewDecoder(response.Body).Decode(&reply); err != nil || reply["error"] != nil {
+		p.t.Fatalf("%s: %v %v", method, reply["error"], err)
+	}
+	return reply["result"]
+}
+
+// download 收下一个下载，返回文件名和大小。
+func (p *webPage) download() (string, int64) {
+	p.t.Helper()
+	message := p.next("download")
+	response, err := p.client.Get(p.url + message["url"].(string))
+	if err != nil {
+		p.t.Fatal(err)
+	}
+	defer response.Body.Close()
+	size, _ := io.Copy(io.Discard, response.Body)
+	if response.StatusCode != http.StatusOK {
+		p.t.Fatalf("下载返回 %d", response.StatusCode)
+	}
+	return message["name"].(string), size
+}
+
+// 第一次备份后程序记住了目录，以后不再弹“另存为”，这时也要下载到用户的电脑上。
+func TestEveryBackupIsDownloaded(t *testing.T) {
+	_, page := openPage(t)
+	for range 2 {
+		result := page.call("BackupExportPackage").(map[string]any)
+		name, size := page.download()
+		if path, _ := result["zipPath"].(string); filepath.Base(path) != name || size == 0 {
+			t.Errorf("下载了 %s（%d 字节），备份是 %v", name, size, path)
+		}
+	}
 }

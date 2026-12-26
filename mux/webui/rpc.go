@@ -86,24 +86,25 @@ func (m methodSet) invoke(name string, args []json.RawMessage) (result any, err 
 type Call struct {
 	server *Server
 	page   *page
-	// saves 是本次调用里“另存为”选定的文件，调用结束后提供给网页下载。
+	// saves 是本次调用写出的文件，调用成功后提供给网页下载。
 	saves []string
 }
 
-// callTable 记录每个协程正在处理哪次网页调用。
+// calls 记录每个协程正在处理哪次网页调用。
 //
 // 上游的函数直接弹系统对话框，并不知道自己是从网页调用的。对话框总在处理请求的那个协程里弹出，
 // 所以按协程就能找到对应的网页，把对话框换成网页上的操作，而不用逐个修改上游函数。
-type callTable struct{ calls sync.Map }
+var calls sync.Map
 
-func (t *callTable) begin(c *Call) (end func()) {
+func (c *Call) begin() (end func()) {
 	id := goroutineID()
-	t.calls.Store(id, c)
-	return func() { t.calls.Delete(id) }
+	calls.Store(id, c)
+	return func() { calls.Delete(id) }
 }
 
-func (t *callTable) current() *Call {
-	if value, ok := t.calls.Load(goroutineID()); ok {
+// CurrentCall 返回当前协程正在处理的网页调用；不是从网页调用时返回 nil。
+func CurrentCall() *Call {
+	if value, ok := calls.Load(goroutineID()); ok {
 		return value.(*Call)
 	}
 	return nil
@@ -140,7 +141,7 @@ func (s *Server) handleRPC(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	current := &Call{server: s, page: page}
-	end := s.calls.begin(current)
+	end := current.begin()
 	result, err := s.methods.invoke(r.PathValue("method"), args)
 	end()
 	if err != nil {

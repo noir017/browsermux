@@ -54,7 +54,7 @@ func Attach(ctx context.Context, options Options) (context.Context, *Host, error
 	}
 	host.server = server
 	backend.AttachWeb(options.App, host, func(name string, data []any) { server.Publish(name, data...) })
-	return wailshost.Wrap(ctx, server.CurrentCall, options.Quit), host, nil
+	return wailshost.Wrap(ctx, webui.CurrentCall, options.Quit), host, nil
 }
 
 // Start 按配置和环境变量开始监听，在应用启动之后调用。没有启用时返回空地址。

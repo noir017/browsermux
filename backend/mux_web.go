@@ -10,6 +10,14 @@ import (
 	"ant-chrome/mux/webui"
 )
 
+// muxDownloadFromWeb 让发起这次操作的网页在完成后下载 path。
+// 弹“另存为”时本来就会下载；直接写进已经记住的目录时没有对话框，要另外说一声。
+func muxDownloadFromWeb(path string) {
+	if call := webui.CurrentCall(); call != nil {
+		call.Download(path)
+	}
+}
+
 type WebUIConfig = config.WebUIConfig
 
 const DefaultWebUIListen = config.DefaultWebUIListen

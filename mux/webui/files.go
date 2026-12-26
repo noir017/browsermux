@@ -62,9 +62,12 @@ func (c *Call) SaveFile(defaultName string) (string, error) {
 		return "", fmt.Errorf("创建导出目录失败: %w", err)
 	}
 	path := unusedPath(c.server.options.ExportDir, safeFilename(defaultName, "export"))
-	c.saves = append(c.saves, path)
+	c.Download(path)
 	return path, nil
 }
+
+// Download 让网页在这次调用成功后下载 path。
+func (c *Call) Download(path string) { c.saves = append(c.saves, path) }
 
 // Message 在网页上显示消息，返回用户点的按钮。取消时返回空串。
 func (c *Call) Message(title, message string, buttons []string) (string, error) {
