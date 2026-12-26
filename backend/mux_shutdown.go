@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	goruntime "runtime"
+	"slices"
 	"sync"
 	"syscall"
 	"time"
@@ -25,6 +26,7 @@ var (
 	muxShutdownCloseWait = 6 * time.Second
 	muxShutdownTermWait  = 1500 * time.Millisecond
 	muxShutdownKillWait  = 500 * time.Millisecond
+	muxBrowserExitWait   = 15 * time.Second
 )
 
 const (
@@ -32,7 +34,6 @@ const (
 	// 正在退出；Chromium 只有第一个信号是正常退出，再收到一个会立即结束。
 	muxShutdownNoPortWait = 2 * time.Second
 	muxShutdownPoll       = 50 * time.Millisecond
-	muxBrowserExitWait    = 15 * time.Second
 )
 
 type muxOpenBrowser struct {
@@ -173,12 +174,26 @@ func muxMainBrowserPID(userDataDir string) int {
 
 // muxWaitBrowserExit 等浏览器完全退出。停止实例时只等到调试端口关闭，这时浏览器还在写数据库，
 // 马上打包用户数据会遇到文件消失，或者打进去写了一半的内容。
+//
+// 要等所有进程：主进程被强行结束时，管 Cookie 和存储的子进程还会写一会儿。主进程不在了，
+// 剩下的子进程自己会退出；等满时间还在的是卡住了，不再等。
 func (a *App) muxWaitBrowserExit(profile *BrowserProfile) error {
 	userDataDir := a.browserMgr.ResolveUserDataDir(profile)
-	for deadline := time.Now().Add(muxBrowserExitWait); muxMainBrowserPID(userDataDir) > 0; time.Sleep(100 * time.Millisecond) {
-		if time.Now().After(deadline) {
+	for deadline := time.Now().Add(muxBrowserExitWait); ; time.Sleep(100 * time.Millisecond) {
+		processes, err := findBrowserUserDataProcesses(userDataDir)
+		if err == nil && len(processes) == 0 {
+			return nil
+		}
+		if time.Now().Before(deadline) {
+			continue
+		}
+		if err != nil {
+			return fmt.Errorf("查不到浏览器有没有完全退出: %w", err)
+		}
+		if slices.ContainsFunc(processes, func(item browserUserDataProcess) bool { return !isBrowserChildProcessCommandLine(item.CommandLine) }) {
 			return fmt.Errorf("浏览器还没有完全退出，请稍后再试")
 		}
+		logger.New("Browser").Warn("浏览器的子进程一直没有退出，不再等", logger.F("profile_id", profile.ProfileId), logger.F("count", len(processes)))
+		return nil
 	}
-	return nil
 }
