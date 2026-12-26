@@ -12,7 +12,7 @@ import (
 // 程序崩溃或“仅退出应用”后，xray 还开着，浏览器靠它上网。重开程序再启动实例时，固定的本地端口被它占着。
 // 只停配置文件相同的：还开着的浏览器会接着用新启动的，端口和节点都没变。占用端口的是别的节点时照旧报错。
 func (m *XrayManager) stopLeftover(key string) {
-	for _, pid := range processesWithArg(filepath.Join(m.resolveWorkdir(key), "xray-config.json")) {
+	for _, pid := range processesEndingWith("run -c " + filepath.Join(m.resolveWorkdir(key), "xray-config.json")) {
 		process, err := os.FindProcess(pid)
 		if err == nil {
 			err = process.Kill()

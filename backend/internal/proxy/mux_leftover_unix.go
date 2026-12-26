@@ -15,12 +15,12 @@ import (
 
 // 精简的容器里没有 ps 和 lsof，所以有 /proc 时直接读；macOS 没有 /proc，用自带的 ps 和 lsof。
 
-// processesWithArg 返回命令行最后一个参数是 arg 的进程。
-func processesWithArg(arg string) []int {
+// processesEndingWith 返回命令行以这几个参数结尾的进程。
+func processesEndingWith(args string) []int {
 	processes, _ := listProcesses()
 	pids := []int{}
 	for _, item := range processes {
-		if item.pid != os.Getpid() && strings.HasSuffix(item.command, " "+arg) {
+		if item.pid != os.Getpid() && strings.HasSuffix(item.command, " "+args) {
 			pids = append(pids, item.pid)
 		}
 	}

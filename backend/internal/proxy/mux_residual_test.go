@@ -24,6 +24,11 @@ func TestMuxResidualConnectorRules(t *testing.T) {
   203     1 vim ` + root + `/_xray` + key + `/xray-config.json
   204     1 /usr/local/bin/mieru run
   205     1 /bin/sh run
+  206     1 tail -f ` + root + `/_mihomo` + key + `/mihomo-config.yaml
+  207     1 less -f ` + root + `/_xray` + key + `/xray-config.json
+  208     1 less -f ` + root + `/_singbox` + key + `/singbox-config.json
+  210    50 /bin/sh /home/me/xray-wrapper run -c ` + root + `/_xray` + key + `/xray-config.json
+  211   210 /usr/local/bin/xray run -c ` + root + `/_xray` + key + `/xray-config.json
   300     1 /Applications/Google Chrome.app/Contents/MacOS/Google Chrome --proxy-server=socks5://127.0.0.1:1081 --user-data-dir=/x
   301     1 /Applications/Google Chrome.app/Contents/MacOS/Google Chrome --proxy-server=http://node.example.com:8080
 `

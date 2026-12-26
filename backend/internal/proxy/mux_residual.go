@@ -1,6 +1,7 @@
 package proxy
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -21,9 +22,10 @@ type osProcess struct {
 	command     string // 各个参数用空格连起来
 }
 
-// 四种连接器的启动命令。mieru 的配置路径不在命令行里，要看它的工作目录。
+// 四种连接器的启动命令，要整个对上：用户可能正用 tail -f、less -f 看着配置文件。
+// mieru 的配置路径不在命令行里，要看它的工作目录。
 var (
-	connectorCommand = regexp.MustCompile(`^.+ (?:run -c|-f) (.+)/[0-9a-f]+/(?:xray-config\.json|singbox-config\.json|mihomo-config\.yaml)(?: -d .+)?$`)
+	connectorCommand = regexp.MustCompile(`^.+ (?:run -c (.+)/[0-9a-f]+/(?:xray|singbox)-config\.json|-f (.+)/[0-9a-f]+/mihomo-config\.yaml -d .+)$`)
 	mieruCommand     = regexp.MustCompile(`mieru[^/]* run$`)
 	localProxyPort   = regexp.MustCompile(`--proxy-server=\S*?(?:127\.0\.0\.1|localhost|\[::1\]):(\d+)`)
 )
@@ -39,6 +41,9 @@ func StopResidualConnectors(workdirs []string) {
 	used := browserProxyPorts(processes)
 	for _, item := range residualConnectors(processes, workdirs, os.Getpid(), processWorkdir) {
 		ports, err := listeningPorts(item.pid)
+		if err == nil && len(ports) == 0 && len(used) > 0 {
+			err = errors.New("没有查到监听的端口，说不准浏览器用的是不是它")
+		}
 		if err != nil {
 			log.Warn("查不到连接器监听的端口，先不停", logger.F("pid", item.pid), logger.F("error", err.Error()))
 			continue
@@ -58,16 +63,28 @@ func StopResidualConnectors(workdirs []string) {
 	}
 }
 
-// residualConnectors 找出以前留下的连接器。self 的子进程是这次启动的，不算。
+// residualConnectors 找出以前留下的连接器。这次启动的不算：它们是 self 的子进程，用包装脚本时中间还隔着一层。
 func residualConnectors(processes []osProcess, workdirs []string, self int, cwd func(pid int) string) []osProcess {
-	found := []osProcess{}
+	found, parents := []osProcess{}, map[int]int{}
 	for _, item := range processes {
-		if item.pid == self || item.parent == self {
+		parents[item.pid] = item.parent
+	}
+	startedBySelf := func(pid int) bool {
+		for range processes { // 最多走这么多层，免得数据不对时一直转
+			if pid == self {
+				return true
+			}
+			pid = parents[pid]
+		}
+		return false
+	}
+	for _, item := range processes {
+		if startedBySelf(item.pid) {
 			continue
 		}
 		dir := ""
 		if match := connectorCommand.FindStringSubmatch(item.command); match != nil {
-			dir = match[1]
+			dir = match[1] + match[2] // 只有一个不为空
 		} else if mieruCommand.MatchString(item.command) {
 			dir = filepath.Dir(cwd(item.pid))
 		}
