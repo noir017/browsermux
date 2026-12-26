@@ -51,3 +51,13 @@ test('保存实例前能认出别处改了哪几项', { skip }, () => {
   assert.deepStrictEqual(changedFields(dynamic, { ...dynamic, proxyId: 'p9' }), [], '动态代理每次启动都会换节点');
   assert.deepStrictEqual(changedFields(dynamic, { ...dynamic, proxyGroupName: '日本' }), ['代理']);
 });
+
+test('批量删除中间有一个失败，后面的照删，并说清楚结果', { skip }, async () => {
+  const { deleteEach } = require('../../frontend/src/mux/batchDelete.ts');
+  const remove = async id => { if (id.startsWith('坏')) throw new Error('正在运行'); };
+  const run = ids => deleteEach(ids, id => `实例${id}`, remove);
+  assert.deepStrictEqual(await run(['一', '二']), { deleted: ['一', '二'], problem: '' });
+  assert.deepStrictEqual(await run(['一', '坏1', '二']), { deleted: ['一', '二'], problem: '删除了 2 个，1 个没有删除：\n实例坏1：正在运行' });
+  assert.deepStrictEqual(await run(['坏1']), { deleted: [], problem: '正在运行' }, '只删一个时和以前一样，直接显示原因');
+  assert.match((await run(['坏1', '坏2', '坏3', '坏4', '坏5'])).problem, /另有 2 个/);
+});

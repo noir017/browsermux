@@ -15,6 +15,8 @@ import { useBrowserListSettings } from './browserList/useBrowserListSettings'
 import { useBrowserListData } from './browserList/useBrowserListData'
 import { useBrowserProfileActions } from './browserList/useBrowserProfileActions'
 import { warmupProfileProxyBeforeStart } from '../utils/proxyWarmup'
+import { useBatchLeaveWarning } from '../../../mux/batch'
+import { deleteEach } from '../../../mux/batchDelete'
 import { isProfileReady } from '../../../mux/native'
 import { ProfilePackagePasswordModal } from '../../backup/components/ProfilePackagePasswordModal'
 import {
@@ -46,6 +48,7 @@ export function BrowserListPage() {
 
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
   const [batchLoading, setBatchLoading] = useState(false)
+  useBatchLeaveWarning(batchLoading)
   const [profilePackageBusy, setProfilePackageBusy] = useState(false)
   const [profileImportPreview, setProfileImportPreview] = useState<BrowserProfilePackageImportPreview | null>(null)
   const [pendingProfileExportIds, setPendingProfileExportIds] = useState<string[]>([])
@@ -536,15 +539,15 @@ export function BrowserListPage() {
     if (notifyRunningProfilesCannotBeDeleted(ids)) return
     setBatchLoading(true)
     try {
-      for (const id of ids) {
-        await deleteBrowserProfile(id)
-      }
+      const { deleted, problem } = await deleteEach(ids, id => profiles.find(p => p.profileId === id)?.profileName || id, deleteBrowserProfile)
       setSelectedIds(prev => {
         const next = new Set(prev)
-        ids.forEach(id => next.delete(id))
+        deleted.forEach(id => next.delete(id))
         return next
       })
-      toast.success(ids.length > 1 ? `已删除 ${ids.length} 个实例` : '配置已删除')
+      if (problem && deleted.length === 0) throw new Error(problem)
+      if (problem) toast.error(problem)
+      else toast.success(ids.length > 1 ? `已删除 ${ids.length} 个实例` : '配置已删除')
       setDeleteConfirm({ open: false, mode: 'single', count: 0 })
       loadProfiles()
     } catch (error: any) {
