@@ -3,7 +3,8 @@
   const boot = __BOOT__;
   const url = path => boot.prefix + path;
   // 用 getRandomValues 而不是 randomUUID：后者在 http 地址下不可用。
-  const page = Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join('');
+  const randomID = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join('');
+  const page = randomID();
 
   // 网页专用的文字，跟随「系统设置 → 语言」。
   const t = (zh, en) => {
@@ -29,10 +30,10 @@
   let live = false;       // 连接可用
   let everLive = false;
   let offline = false;    // 已经提示断开
-  let waiting = [];       // 等连接可用的调用
+  let waiting = [];       // 等连接可用的 { resolve, reject }，没有 reject 的一直等下去
   let probing = 0;
   let clock = 0;          // 服务器的时间减去本机的时间
-  const inFlight = new Set();
+  const calls = new Map(); // 编号 -> 还没有结果的调用
 
   const banner = {
     node: null,
@@ -51,9 +52,13 @@
       ? t('和服务器的连接断开了，正在重连。现在点的操作不会执行。', 'Disconnected from the server. Reconnecting… Actions won’t run until then.')
       : t('连不上服务器。用了反向代理的话，请检查它有没有转发 WebSocket、有没有保留 Host 请求头。', 'Can’t connect to the server. If it’s behind a reverse proxy, make sure the proxy forwards WebSocket and keeps the Host header.');
     banner.show(reason);
-    waiting.splice(0).forEach(call => call.reject(notRun()));
-    // 已经发出去的不再等，网络恢复后服务器也会拒绝执行过期的。
-    inFlight.forEach(request => request.abort());
+    waiting.filter(item => item.reject).forEach(item => item.reject(notRun()));
+    waiting = waiting.filter(item => !item.reject);
+    // 确定后端在执行的接着等，重连后问结果；其余的不再等，网络恢复后服务器也会拒绝执行过期的。
+    calls.forEach(call => {
+      call.request.abort();
+      if (!call.accepted) call.fail(unsure());
+    });
   };
   let offlineTimer = setTimeout(goOffline, firstWait);
 
@@ -98,7 +103,7 @@
     retry = 0;
     clearTimeout(offlineTimer);
     banner.hide();
-    waiting.splice(0).forEach(call => call.resolve());
+    waiting.splice(0).forEach(item => item.resolve());
   };
 
   const closed = from => {
@@ -121,7 +126,10 @@
   const connect = () => {
     const current = socket = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}${url('socket')}?page=${page}`);
     const giveUp = setTimeout(() => closed(current), 10000);
-    current.onopen = () => subscribe(lastSeq);
+    current.onopen = () => {
+      subscribe(lastSeq);
+      ask([...calls.keys()].filter(id => !calls.get(id).sending));
+    };
     current.onclose = () => { clearTimeout(giveUp); closed(current); };
     current.onmessage = ({ data }) => {
       clearTimeout(probing);
@@ -138,6 +146,13 @@
         ready(message);
       } else if (message.type === 'pong') {
         ready(message);
+      } else if (message.type === 'running') {
+        const call = calls.get(message.id);
+        if (call) call.accepted = true;
+      } else if (message.type === 'done') {
+        calls.get(message.id)?.finish();
+      } else if (message.type === 'lost') {
+        calls.get(message.id)?.fail(unsure());
       } else if (message.type === 'dialog') {
         showDialog(message.dialog);
       } else if (message.type === 'dialog-closed') {
@@ -159,36 +174,72 @@
   };
 
   // ---- window.go ----
-  const send = async (method, args, attempt = 1) => {
-    await connected();
-    const through = socket;
-    const body = JSON.stringify(args.map(value => value === undefined ? null : value));
-    const request = new AbortController();
-    let response;
-    inFlight.add(request);
-    probe();
-    try {
-      response = await fetch(url(`rpc/${method}`), {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'X-Mux-Page': page,
-          // 内容多的，按每秒 50 KB 多留一些时间。
-          'X-Mux-Expires': String(Math.round(Date.now() + clock + callValid + body.length / 50)),
-        },
-        body,
-        signal: request.signal,
-      });
-    } catch {
-      throw unsure();
-    } finally {
-      inFlight.delete(request);
-    }
+  // read 取出回复。没有收完就断开时返回 null。
+  const read = async response => {
+    if (!response) return null;
     if (response.status === 401) {
       toLogin();
       throw t('登录已失效', 'Your session has expired');
     }
-    const reply = await response.json().catch(() => ({ error: t(`服务器返回了 HTTP ${response.status}`, `The server returned HTTP ${response.status}`) }));
+    return response.json().catch(() => response.ok ? null : { error: t(`服务器返回了 HTTP ${response.status}`, `The server returned HTTP ${response.status}`) });
+  };
+  // 问服务器这几次调用怎么样了，回答是 running、done 或 lost。
+  const ask = ids => { if (ids.length) socket.send(JSON.stringify({ type: 'calls', ids })); };
+
+  const post = async (id, call, method, body) => {
+    const response = await fetch(url(`rpc/${method}`), {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Mux-Page': page,
+        'X-Mux-Call': id,
+        // 内容多的，按每秒 50 KB 多留一些时间。
+        'X-Mux-Expires': String(Math.round(Date.now() + clock + callValid + body.length / 50)),
+      },
+      body,
+      signal: call.request.signal,
+    }).catch(() => null);
+    const reply = await read(response);
+    call.sending = false;
+    if (reply) return reply;
+    // 断在半路，不知道有没有送到。连着就马上问，没连着等重连后问；一直连不上由 goOffline 报错。
+    if (live) ask([id]);
+    return { pending: true, unknown: true };
+  };
+  const takeResult = async (id, call) => {
+    await call.finished;
+    for (;;) {
+      call.request = new AbortController();
+      const response = await fetch(url(`result/${id}`), { headers: { 'X-Mux-Page': page }, signal: call.request.signal }).catch(() => null);
+      if (response?.status === 404) throw unsure();
+      const reply = await read(response);
+      if (reply) return reply;
+      await new Promise(resolve => setTimeout(resolve, 1000));
+      if (!live) await new Promise(resolve => waiting.push({ resolve }));
+    }
+  };
+  const send = async (method, args, attempt = 1) => {
+    await connected();
+    const through = socket;
+    const id = randomID();
+    const call = { request: new AbortController(), sending: true, accepted: false };
+    call.finished = new Promise((resolve, reject) => {
+      call.finish = () => { call.accepted = true; resolve(); };
+      call.fail = reject;
+    });
+    call.finished.catch(() => {}); // 直接拿到结果时没有人等它
+    calls.set(id, call);
+    probe();
+    let reply;
+    try {
+      reply = await post(id, call, method, JSON.stringify(args.map(value => value === undefined ? null : value)));
+      if (reply.pending) {
+        if (!reply.unknown) call.accepted = true;
+        reply = await takeResult(id, call);
+      }
+    } finally {
+      calls.delete(id);
+    }
     // 连接一直通着却过期了，是在浏览器里排队太久：同时进行的请求太多。没有执行过，可以重新发。
     if (reply.expired && live && socket === through && attempt < 5) return send(method, args, attempt + 1);
     // Wails 失败时抛出的是字符串，保持一致。

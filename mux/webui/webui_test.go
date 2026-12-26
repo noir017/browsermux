@@ -9,9 +9,11 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"testing/fstest"
 	"time"
@@ -32,6 +34,9 @@ var testHash = sync.OnceValue(func() string {
 type target struct {
 	server *Server
 	saved  string
+	// release 让 Slow 结束，started 数它被调用了几次。
+	release chan string
+	started atomic.Int32
 }
 
 type point struct{ X, Y int }
@@ -55,6 +60,11 @@ func (t *target) OutsideCall() bool {
 	done := make(chan bool)
 	go func() { done <- CurrentCall() == nil }()
 	return <-done
+}
+func (t *target) Slow() (string, error) {
+	t.started.Add(1)
+	name := <-t.release
+	return t.Export(name)
 }
 func (t *target) Export(name string) (string, error) {
 	path, err := CurrentCall().SaveFile(name)
@@ -84,7 +94,7 @@ type client struct {
 func newTestServer(t *testing.T) (*Server, *target, *httptest.Server) {
 	t.Helper()
 	dir := t.TempDir()
-	goal := &target{}
+	goal := &target{release: make(chan string)}
 	server, err := New(Options{
 		Target: goal, UploadDir: filepath.Join(dir, "uploads"), ExportDir: filepath.Join(dir, "exports"),
 		Environment: map[string]string{"platform": "linux"},
@@ -170,20 +180,20 @@ func (c *client) subscribe(after int, names ...string) {
 	}
 }
 
-func (c *client) next(kind string) map[string]any {
+func (c *client) next(kinds ...string) map[string]any {
 	c.t.Helper()
 	timeout := time.After(3 * time.Second)
 	for {
 		select {
 		case message, open := <-c.in:
 			if !open {
-				c.t.Fatalf("等待 %s 时连接断开", kind)
+				c.t.Fatalf("等待 %v 时连接断开", kinds)
 			}
-			if message["type"] == kind {
+			if kind, _ := message["type"].(string); slices.Contains(kinds, kind) {
 				return message
 			}
 		case <-timeout:
-			c.t.Fatalf("没有收到 %s", kind)
+			c.t.Fatalf("没有收到 %v", kinds)
 		}
 	}
 }
@@ -360,6 +370,107 @@ func TestLateCallsAreRefused(t *testing.T) {
 	}
 	if now, _ := c.next("pong")["now"].(float64); time.Since(time.UnixMilli(int64(now))).Abs() > time.Minute {
 		t.Errorf("服务器时间 = %v", now)
+	}
+}
+
+// begin 像网页那样带上编号调用一个函数，返回第一次回复。
+func (c *client) begin(id, method string) map[string]any {
+	c.t.Helper()
+	_, body, _ := c.do("POST", "/__mux/rpc/"+method, "[]", pageHeader, c.page, callHeader, id)
+	var reply map[string]any
+	if err := json.Unmarshal([]byte(body), &reply); err != nil {
+		c.t.Fatalf("%s 返回 %q", method, body)
+	}
+	return reply
+}
+
+func (c *client) result(id string) (int, map[string]any) {
+	c.t.Helper()
+	status, body, _ := c.do("GET", "/__mux/result/"+id, "", pageHeader, c.page)
+	var reply map[string]any
+	_ = json.Unmarshal([]byte(body), &reply)
+	return status, reply
+}
+
+func (c *client) ask(ids ...string) {
+	c.t.Helper()
+	if err := c.conn.WriteJSON(map[string]any{"type": "calls", "ids": ids}); err != nil {
+		c.t.Fatal(err)
+	}
+}
+
+// 反向代理会断开太久没有响应的请求，所以执行得久的调用要先回复，结果另外取。
+func TestLongCallsReplyEarly(t *testing.T) {
+	_, goal, c := ready(t)
+	const id = "call-0000000000000001"
+	started := time.Now()
+	if reply := c.begin(id, "Slow"); reply["pending"] != true || time.Since(started) > 4*time.Second {
+		t.Fatalf("%s 后回复 %v", time.Since(started), reply)
+	}
+	if status, _ := c.result(id); status != http.StatusNotFound {
+		t.Errorf("还没有执行完，取结果返回 %d", status)
+	}
+	goal.release <- "a.zip"
+	if message := c.next("done"); message["id"] != id {
+		t.Fatalf("完成后应当通知: %v", message)
+	}
+	status, reply := c.result(id)
+	if path, _ := reply["result"].(string); status != http.StatusOK || filepath.Base(path) != "a.zip" {
+		t.Errorf("取到的结果 %d %v", status, reply)
+	}
+	if message := c.next("download"); message["name"] != "a.zip" {
+		t.Errorf("导出的文件没有下载: %v", message)
+	}
+	// 很快就完成的，直接带回结果。
+	if reply := c.begin("call-0000000000000002", "Nothing"); reply["pending"] != nil || reply["error"] != nil {
+		t.Errorf("Nothing = %v", reply)
+	}
+}
+
+// 断线期间完成的，重连后要能知道，断开很久、页面已经清理也一样。
+func TestCallsFinishedWhileOffline(t *testing.T) {
+	server, goal, c := ready(t)
+	const id = "call-0000000000000003"
+	c.begin(id, "Slow")
+	p := server.pages.get(c.page)
+	_ = c.conn.Close()
+	for deadline := time.Now().Add(3 * time.Second); server.pages.get(c.page) != nil; time.Sleep(10 * time.Millisecond) {
+		server.pages.drop(p) // 相当于断开了很久
+		if time.Now().After(deadline) {
+			t.Fatal("页面没有清理")
+		}
+	}
+	goal.release <- "b.zip"
+	c.connect()
+	c.next("subscribed")
+	for {
+		c.ask(id, "call-unknown-0000000")
+		message := c.next("done", "running")
+		if lost := c.next("lost"); lost["id"] != "call-unknown-0000000" {
+			t.Fatalf("不认识的编号: %v", lost)
+		}
+		if message["type"] == "done" {
+			break
+		}
+	}
+	if status, reply := c.result(id); status != http.StatusOK || reply["error"] != nil {
+		t.Errorf("重连后取结果: %d %v", status, reply)
+	}
+	if message := c.next("download"); message["name"] != "b.zip" {
+		t.Errorf("重连后没有下载: %v", message)
+	}
+}
+
+// 连接刚好断开时，浏览器会自己把同一个请求再发一遍。
+func TestResentCallRunsOnce(t *testing.T) {
+	_, goal, c := ready(t)
+	const id = "call-0000000000000004"
+	c.begin(id, "Slow")
+	c.begin(id, "Slow")
+	goal.release <- "c.zip"
+	c.next("done")
+	if times := goal.started.Load(); times != 1 {
+		t.Errorf("执行了 %d 次", times)
 	}
 }
 

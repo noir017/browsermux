@@ -204,6 +204,117 @@ test('断开期间后台刷新失败，不逐条记进通知中心', async t => 
   assert.strictEqual(reported('别的错误'), true);
 });
 
+// longCalls 让每次调用都先回复“还在执行”，结果放在 results 里等着取。
+function longCalls(page, results = {}) {
+  page.answer = request => {
+    if (request.method) return { status: 202, body: { pending: true } };
+    const id = request.url.split('/result/')[1];
+    return id in results ? { status: 200, body: results[id] } : { status: 404, body: { error: '没有' } };
+  };
+  return results;
+}
+const idOf = call => call.headers['X-Mux-Call'];
+
+test('执行得久的调用，等服务器通知后再取结果', async t => {
+  const page = open(t);
+  page.socket.accept();
+  const results = longCalls(page);
+  const call = settled(page.app.Save());
+  const failing = settled(page.app.Load());
+  await page.tick(60_000);
+  assert.deepStrictEqual([call, failing], [{}, {}], '还没有结果，不能超时');
+  const [save, load] = page.calls;
+  assert.notStrictEqual(idOf(save), idOf(load));
+  results[idOf(save)] = { result: '好了' };
+  results[idOf(load)] = { error: '后端说的原因' };
+  page.socket.receive({ type: 'done', id: idOf(save) });
+  page.socket.receive({ type: 'done', id: idOf(load) });
+  await flush();
+  assert.strictEqual(call.value, '好了');
+  assert.strictEqual(failing.error, '后端说的原因');
+});
+
+test('正在执行的调用不受断线影响，重连后问服务器结果', async t => {
+  const page = open(t);
+  page.socket.accept();
+  const results = longCalls(page);
+  const call = settled(page.app.Save());
+  await flush();
+  const id = idOf(page.calls[0]);
+  page.socket.drop();
+  await page.tick(30_000);
+  assert.deepStrictEqual(call, {}, '后端还在执行，不能报错');
+  results[id] = { result: '好了' };
+  page.socket.accept();
+  assert.deepStrictEqual(page.socket.sent.find(message => message.type === 'calls')?.ids, [id]);
+  page.socket.receive({ type: 'done', id });
+  await flush();
+  assert.strictEqual(call.value, '好了');
+});
+
+test('请求断在半路，很快重连上时问清楚有没有执行', async t => {
+  const page = open(t);
+  page.socket.accept();
+  page.answer = () => new Error('reset');
+  const [ran, lost] = [settled(page.app.Save()), settled(page.app.Load())];
+  await flush();
+  page.socket.drop();
+  await page.tick(500);
+  const [save, load] = page.calls.map(idOf);
+  longCalls(page, { [save]: { result: '其实执行了' } });
+  page.socket.accept();
+  assert.deepStrictEqual(page.socket.sent.find(message => message.type === 'calls')?.ids, [save, load]);
+  page.socket.receive({ type: 'done', id: save });
+  page.socket.receive({ type: 'lost', id: load });
+  await flush();
+  assert.strictEqual(ran.value, '其实执行了');
+  assert.match(lost.error, /不确定/);
+});
+
+test('回复收到一半断开，当作断在半路', async t => {
+  const page = open(t);
+  page.socket.accept();
+  page.answer = () => ({ status: 200, body: Promise.reject(new Error('cut')) });
+  const call = settled(page.app.Save());
+  await flush();
+  assert.deepStrictEqual(call, {});
+  assert.deepStrictEqual(page.socket.sent.at(-1), { type: 'calls', ids: [idOf(page.calls[0])] });
+});
+
+test('取结果时又断开，重连后接着取', async t => {
+  const page = open(t);
+  page.socket.accept();
+  const results = longCalls(page);
+  const call = settled(page.app.Save());
+  await flush();
+  const id = idOf(page.calls[0]);
+  const { answer } = page;
+  page.answer = () => new Error('reset');
+  page.socket.receive({ type: 'done', id });
+  await flush();
+  page.socket.drop();
+  await page.tick(5000);
+  page.answer = answer;
+  results[id] = { result: '好了' };
+  page.socket.accept();
+  await page.tick(2000);
+  assert.strictEqual(call.value, '好了');
+});
+
+test('服务重启后，之前的调用不再一直等', async t => {
+  const page = open(t);
+  page.socket.accept();
+  longCalls(page);
+  const call = settled(page.app.Save());
+  await flush();
+  page.socket.drop();
+  await page.tick(5000);
+  page.socket.accept();
+  page.socket.receive({ type: 'lost', id: idOf(page.calls[0]) });
+  await flush();
+  assert.match(call.error, /不确定/);
+});
+
 test('用 http://IP 打开时没有剪贴板接口，补一个能用的', async t => {
   const page = open(t);
   await page.window.navigator.clipboard.writeText('快捷码');

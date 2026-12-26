@@ -43,6 +43,7 @@ type Server struct {
 	auth      auth
 	methods   methodSet
 	pages     pageTable
+	jobs      jobTable
 	downloads downloadTable
 	bridge    []byte
 	handler   http.Handler
@@ -54,6 +55,7 @@ func New(options Options) (*Server, error) {
 		auth:      auth{sessions: map[[32]byte]time.Time{}},
 		methods:   newMethodSet(options.Target),
 		pages:     pageTable{pages: map[string]*page{}},
+		jobs:      jobTable{items: map[string]*job{}},
 		downloads: downloadTable{items: map[string]download{}},
 	}
 	boot, err := json.Marshal(map[string]any{"methods": s.methods.names(), "environment": options.Environment, "prefix": prefix})
@@ -82,6 +84,7 @@ func (s *Server) routes() http.Handler {
 	private.HandleFunc("GET "+prefix+"bridge.js", s.handleBridge)
 	private.HandleFunc("GET "+prefix+"socket", s.handleSocket)
 	private.HandleFunc("POST "+prefix+"rpc/{method}", s.handleRPC)
+	private.HandleFunc("GET "+prefix+"result/{id}", s.handleResult)
 	private.HandleFunc("POST "+prefix+"upload", s.handleUpload)
 	private.HandleFunc("GET "+prefix+"download/{token}", s.handleDownload)
 	private.HandleFunc(prefix, http.NotFound)

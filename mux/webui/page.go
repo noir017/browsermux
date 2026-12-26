@@ -312,6 +312,7 @@ func (s *Server) handleSocket(w http.ResponseWriter, r *http.Request) {
 			Names  []string     `json:"names"`
 			After  uint64       `json:"after"`
 			ID     string       `json:"id"`
+			IDs    []string     `json:"ids"`
 			Result DialogResult `json:"result"`
 		}
 		if conn.ReadJSON(&message) != nil {
@@ -323,6 +324,11 @@ func (s *Server) handleSocket(w http.ResponseWriter, r *http.Request) {
 			s.pages.subscribe(p, message.Names, message.After)
 		case "ping":
 			p.send(map[string]any{"type": "pong", "now": time.Now().UnixMilli()})
+		case "calls":
+			for _, id := range message.IDs {
+				_, state := s.jobs.find(id)
+				p.send(map[string]any{"type": state, "id": id})
+			}
 		case "dialog-result":
 			p.answer(message.ID, message.Result)
 		}

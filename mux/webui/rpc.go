@@ -85,7 +85,8 @@ func (m methodSet) invoke(name string, args []json.RawMessage) (result any, err 
 // Call 是正在执行的一次网页调用。
 type Call struct {
 	server *Server
-	page   *page
+	// pageID 是发起调用的页面。断开太久再连上时，页面对象已经换了一个，所以每次都重新找。
+	pageID string
 	// saves 是本次调用写出的文件，调用成功后提供给网页下载。
 	saves []string
 }
@@ -95,6 +96,19 @@ type Call struct {
 // 上游的函数直接弹系统对话框，并不知道自己是从网页调用的。对话框总在处理请求的那个协程里弹出，
 // 所以按协程就能找到对应的网页，把对话框换成网页上的操作，而不用逐个修改上游函数。
 var calls sync.Map
+
+func (c *Call) ask(dialog Dialog) (DialogResult, error) {
+	if p := c.server.pages.get(c.pageID); p != nil {
+		return p.ask(dialog)
+	}
+	return DialogResult{}, errPageGone
+}
+
+func (c *Call) notify(message any) {
+	if p := c.server.pages.get(c.pageID); p != nil {
+		p.send(message)
+	}
+}
 
 func (c *Call) begin() (end func()) {
 	id := goroutineID()
@@ -140,16 +154,32 @@ func (s *Server) handleRPC(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "请求格式错误: " + err.Error()})
 		return
 	}
-	current := &Call{server: s, page: page}
-	end := current.begin()
-	result, err := s.methods.invoke(r.PathValue("method"), args)
-	end()
-	if err != nil {
-		writeJSON(w, http.StatusOK, map[string]any{"error": err.Error()})
+	current := &Call{server: s, pageID: page.id}
+	id, early := r.Header.Get(callHeader), time.After(replyWithin)
+	if id == "" {
+		// 不是我们的网页，不会来取结果，只能等到底。
+		id, early = RandomToken(), nil
+	}
+	j := s.jobs.start(id, current, func() map[string]any {
+		defer current.begin()()
+		result, err := s.methods.invoke(r.PathValue("method"), args)
+		if err != nil {
+			current.saves = nil
+			return map[string]any{"error": err.Error()}
+		}
+		return map[string]any{"result": result}
+	})
+	select {
+	case <-j.done:
+	case <-early:
+	case <-r.Context().Done():
+	}
+	// 请求已经断开时，网页收不到这次回复，结果要留着。
+	if s.jobs.take(id, j, r.Context().Err() != nil) {
+		s.deliver(w, j)
 		return
 	}
-	s.offerDownloads(current)
-	writeJSON(w, http.StatusOK, map[string]any{"result": result})
+	writeJSON(w, http.StatusAccepted, map[string]any{"pending": true})
 }
 
 // expired 判断这次调用是不是在路上耽搁太久。网络断开时，请求会堆在路上，恢复后才送到；
@@ -159,11 +189,9 @@ func expired(r *http.Request) bool {
 	return err == nil && time.Now().UnixMilli() > at
 }
 
-func writeJSON(w http.ResponseWriter, status int, value any) {
-	data, err := json.Marshal(value)
-	if err != nil {
-		status, data = http.StatusInternalServerError, []byte(`{"error":"返回结果无法转换成 JSON"}`)
-	}
+func writeJSON(w http.ResponseWriter, status int, value any) { writeReply(w, status, encode(value)) }
+
+func writeReply(w http.ResponseWriter, status int, data []byte) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(status)

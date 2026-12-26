@@ -40,6 +40,6 @@ BROWSERMUX_WEB_PASSWORD='至少 8 个字符' ./browsermux-server -listen 127.0.0
 
 ## 实现
 
-前端只通过 `window.go` 和 `window.runtime` 访问后端。[mux/webui](../mux/webui) 在页面最前面注入一段脚本来实现这两个对象，把函数调用转成 HTTP 请求，把事件转成 WebSocket 消息。上游新增的页面和功能会自动出现，不用另外适配。
+前端只通过 `window.go` 和 `window.runtime` 访问后端。[mux/webui](../mux/webui) 在页面最前面注入一段脚本来实现这两个对象，把函数调用转成 HTTP 请求，把事件转成 WebSocket 消息。1.5 秒还没执行完的调用先回复“还在执行”，完成后从 WebSocket 通知页面来取结果，所以不怕反向代理超时，断线重连后也能拿到。上游新增的页面和功能会自动出现，不用另外适配。
 
 系统对话框在 [mux/webui/wailshost](../mux/webui/wailshost) 统一接管：从网页调用时显示在网页上，否则照常弹出系统对话框。升级 Wails 后要先看这个目录的测试。

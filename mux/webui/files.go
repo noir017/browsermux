@@ -21,7 +21,7 @@ const (
 func (c *Call) OpenFiles(title string, filters []DialogFilter, multiple bool) ([]string, error) {
 	id := RandomToken()
 	dir := filepath.Join(c.server.options.UploadDir, id)
-	result, err := c.page.ask(Dialog{ID: id, Kind: "open-file", Title: title, Filters: filters, Multiple: multiple})
+	result, err := c.ask(Dialog{ID: id, Kind: "open-file", Title: title, Filters: filters, Multiple: multiple})
 	if err != nil || !result.OK {
 		_ = os.RemoveAll(dir)
 		return nil, err
@@ -41,7 +41,7 @@ func (c *Call) OpenFiles(title string, filters []DialogFilter, multiple bool) ([
 
 // OpenDirectory 让用户填写服务器上的目录。浏览器没法把本机目录原样交给服务器。
 func (c *Call) OpenDirectory(title, current string) (string, error) {
-	result, err := c.page.ask(Dialog{ID: RandomToken(), Kind: "open-dir", Title: title, Default: current})
+	result, err := c.ask(Dialog{ID: RandomToken(), Kind: "open-dir", Title: title, Default: current})
 	if err != nil || !result.OK {
 		return "", err
 	}
@@ -70,11 +70,11 @@ func (c *Call) SaveFile(defaultName string) (string, error) {
 func (c *Call) Download(path string) { c.saves = append(c.saves, path) }
 
 // ShowPath 在网页上显示服务器上的一个位置，代替打开文件管理器。
-func (c *Call) ShowPath(path string) { c.page.send(map[string]any{"type": "path", "path": path}) }
+func (c *Call) ShowPath(path string) { c.notify(map[string]any{"type": "path", "path": path}) }
 
 // Message 在网页上显示消息，返回用户点的按钮。取消时返回空串。
 func (c *Call) Message(title, message string, buttons []string) (string, error) {
-	result, err := c.page.ask(Dialog{ID: RandomToken(), Kind: "message", Title: title, Message: message, Buttons: buttons})
+	result, err := c.ask(Dialog{ID: RandomToken(), Kind: "message", Title: title, Message: message, Buttons: buttons})
 	if err != nil || !result.OK {
 		return "", err
 	}
@@ -195,7 +195,7 @@ func (s *Server) offerDownloads(c *Call) {
 		if info, err := os.Stat(path); err != nil || info.IsDir() {
 			continue
 		}
-		c.page.send(map[string]any{
+		c.notify(map[string]any{
 			"type": "download", "url": prefix + "download/" + s.downloads.add(path), "name": filepath.Base(path),
 		})
 	}
