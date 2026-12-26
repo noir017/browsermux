@@ -2,6 +2,7 @@ package backend
 
 import (
 	"os"
+	"os/exec"
 	"sync/atomic"
 	"syscall"
 	"testing"
@@ -20,7 +21,7 @@ type bridgeCrashEnv struct {
 	node      string
 	connector string
 	stopNode  func()
-	pid       func(key string) int
+	command   func(key string) *exec.Cmd
 	reclaim   func(key string)
 	died      atomic.Int64
 	urls      map[string]string
@@ -58,25 +59,25 @@ func newBridgeCrashEnv(t *testing.T, engine string) *bridgeCrashEnv {
 		app.config.Browser.XrayBinaryPath = env.binary
 		app.xrayMgr = proxy.NewXrayManager(app.config, app.appRoot)
 		t.Cleanup(app.xrayMgr.StopAll)
-		env.pid = func(key string) int { return app.xrayMgr.Bridges[key].Pid }
+		env.command = func(key string) *exec.Cmd { return app.xrayMgr.Bridges[key].Cmd }
 		env.reclaim = app.xrayMgr.ReclaimBridgeIfIdle
 	case profileProxyBridgeEngineSingBox:
 		app.config.Browser.SingBoxBinaryPath = env.binary
 		app.singboxMgr = proxy.NewSingBoxManager(app.config, app.appRoot)
 		t.Cleanup(app.singboxMgr.StopAll)
-		env.pid = func(key string) int { return app.singboxMgr.Bridges[key].Pid }
+		env.command = func(key string) *exec.Cmd { return app.singboxMgr.Bridges[key].Cmd }
 		env.reclaim = app.singboxMgr.ReclaimBridgeIfIdle
 	case profileProxyBridgeEngineMieru:
 		app.config.Browser.MieruBinaryPath = env.binary
 		app.mieruMgr = proxy.NewMieruManager(app.config, app.appRoot)
 		t.Cleanup(app.mieruMgr.Stop)
-		env.pid = func(key string) int { return app.mieruMgr.Bridges[key].Pid }
+		env.command = func(key string) *exec.Cmd { return app.mieruMgr.Bridges[key].Cmd }
 		env.reclaim = app.mieruMgr.ReclaimBridgeIfIdle
 	default:
 		app.config.Browser.ClashBinaryPath = env.binary
 		app.clashMgr = proxy.NewClashManager(app.config, app.appRoot)
 		t.Cleanup(app.clashMgr.StopAll)
-		env.pid = func(key string) int { return app.clashMgr.NodeBridges[key].Pid }
+		env.command = func(key string) *exec.Cmd { return app.clashMgr.NodeBridges[key].Cmd }
 		env.reclaim = app.clashMgr.ReclaimBridgeIfIdle
 	}
 	app.startupInitBridgeHooks()
@@ -93,6 +94,8 @@ func (env *bridgeCrashEnv) start(profileID string) profileProxyBridgeRef {
 	env.urls[profileID] = url
 	return ref
 }
+
+func (env *bridgeCrashEnv) pid(key string) int { return env.command(key).Process.Pid }
 
 // stop 停止实例，并立即做一次空闲回收，代替真等 45 秒。
 func (env *bridgeCrashEnv) stop(profileID string, key string) {

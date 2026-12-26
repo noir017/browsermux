@@ -48,12 +48,12 @@
 44 backend/app_proxy_virtual_group_failover.go
 10 backend/app_proxy_virtual_group_health.go
 1 backend/app_runtime_events.go
-15 backend/app_shutdown.go
+16 backend/app_shutdown.go
 15 backend/app_snapshot_api.go
 19 backend/app_startup.go
 8 backend/app_update.go
 8 backend/app_utils.go
-10 backend/automation_retention.go
+12 backend/automation_retention.go
 5 backend/automation_script_import_source.go
 21 backend/automation_script_run_playwright.go
 12 backend/bootstrap.go

@@ -38,6 +38,7 @@ func (a *App) startupInitRuntimeCleanup() {
 }
 
 func (a *App) runtimeCleanupLoop(ctx context.Context) {
+	a.muxStopResidualConnectors()
 	timer := time.NewTimer(runtimeCleanupInitialDelay)
 	defer timer.Stop()
 	select {
@@ -96,6 +97,7 @@ func (a *App) runRuntimeCleanupOnce() {
 		}
 	}
 
+	a.muxStopResidualConnectors()
 	workdirCutoff := now.AddDate(0, 0, -a.proxyWorkdirRetentionDays())
 	matcher := newRuntimePathMatcher()
 	if a.browserMgr != nil {
