@@ -50,11 +50,10 @@
   };
   const goOffline = () => {
     offline = true;
-    if (loginBox) return; // 不是断线，是要重新登录
     const reason = everLive
       ? t('和服务器的连接断开了，正在重连。现在点的操作不会执行。', 'Disconnected from the server. Reconnecting… Actions won’t run until then.')
       : t('连不上服务器。用了反向代理的话，请检查它有没有转发 WebSocket、有没有保留 Host 请求头。', 'Can’t connect to the server. If it’s behind a reverse proxy, make sure the proxy forwards WebSocket and keeps the Host header.');
-    banner.show(reason);
+    if (!loginBox) banner.show(reason); // 弹着登录框时不是断线，不用再提示
     waiting.filter(item => item.reject).forEach(item => item.reject(notRun()));
     waiting = waiting.filter(item => !item.reject);
     // 确定后端在执行的接着等，重连后问结果；其余的不再等，网络恢复后服务器也会拒绝执行过期的。
@@ -108,11 +107,16 @@
   };
   setInterval(probe, 15000);
 
+  const reloadedKey = 'browsermux:reloaded-at';
   const ready = message => {
     // 路上花的时间会让算出来的差值偏小，所以取最大的。每次重连重新算，适应改过的系统时间。
     clock = live ? Math.max(clock, message.now - Date.now()) : message.now - Date.now();
     if (live) return;
-    if (offline && !everLive) return location.reload(); // 页面内容都没有加载出来
+    if (offline && !everLive && Date.now() - Number(sessionStorage.getItem(reloadedKey)) > 60000) {
+      // 页面内容都没有加载出来，重新加载。网络很慢时每次都连得很晚，不能反复来。
+      sessionStorage.setItem(reloadedKey, Date.now());
+      return location.reload();
+    }
     loginBox?.remove(); // 也可能是在别的窗口里登录的
     loginBox = null;
     live = everLive = true;

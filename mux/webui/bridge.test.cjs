@@ -59,6 +59,7 @@ function open(t, { language, methods = ['Save', 'Load'], ...globals } = {}) {
   const window = {
     crypto: globalThis.crypto, WebSocket: FakeSocket, document, console, AbortController, AbortSignal, URL,
     location: { protocol: 'http:', host: 'server', reload: () => { page.reloads++; }, replace: to => { page.went = to; } },
+    sessionStorage: { getItem: () => null, setItem() {} },
     localStorage: { getItem: key => storage[key] ?? null, setItem: (key, value) => { storage[key] = value; } },
     Date: globalThis.Date, navigator: {}, innerWidth: 1440, innerHeight: 900, addEventListener: (name, listener) => { (page.on[name] ??= []).push(listener); },
     setTimeout: (...args) => setTimeout(...args), clearTimeout: id => clearTimeout(id), setInterval: (...args) => setInterval(...args),
@@ -137,6 +138,18 @@ test('一直连不上时提示检查反向代理，连上后重新加载', async
   await page.tick(10000);
   page.socket.accept();
   assert.strictEqual(page.reloads, 1, '刚才的内容都没加载出来，要重新加载');
+});
+
+test('网络很慢、每次都连得很晚时，不会反复重新加载', async t => {
+  const sessionStorage = { items: {}, getItem(key) { return this.items[key] ?? null; }, setItem(key, value) { this.items[key] = String(value); } };
+  for (const reloads of [1, 0]) {
+    t.mock.timers.reset();
+    const page = open(t, { sessionStorage });
+    await page.tick(6000);
+    page.socket.accept();
+    assert.strictEqual(page.reloads, reloads);
+    if (!reloads) assert.strictEqual(await page.app.Load(), 'Load', '不重新加载时照常可用');
+  }
 });
 
 test('看起来连着、其实不通时，5 秒内报错并重新连接', async t => {
@@ -397,6 +410,24 @@ test('登录失效时在当前页登录，不跳走', async t => {
   assert.strictEqual(loginBox(page), null);
   assert.strictEqual(page.went, '');
   assert.strictEqual(await page.app.Save(), 'Save');
+});
+
+test('重启的那一刻点的操作，登录后不会自己执行', async t => {
+  const page = open(t);
+  page.socket.accept();
+  loggedOut(page, 'restarted');
+  page.socket.drop();
+  const click = settled(page.app.Save()); // 还没提示断开，先等着
+  await page.tick(3000);
+  assert.ok(loginBox(page));
+  assert.match(click.error, /没有执行/);
+  const box = loginBox(page);
+  box.find(node => node.type === 'password').value = 'right';
+  box.find(node => node.tag === 'form').onsubmit();
+  await flush();
+  page.socket.accept();
+  await page.tick(1000);
+  assert.strictEqual(page.calls.length, 0);
 });
 
 test('在别的窗口登录了，这里的登录框自己关掉', async t => {
