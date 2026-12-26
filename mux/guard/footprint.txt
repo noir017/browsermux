@@ -143,7 +143,7 @@
 2 frontend/src/modules/browser/components/LaunchServerStatusBlock.tsx
 3 frontend/src/modules/browser/components/ProxyImportModal.tsx
 8 frontend/src/modules/browser/pages/BrowserDetailPage.tsx
-7 frontend/src/modules/browser/pages/BrowserEditPage.tsx
+15 frontend/src/modules/browser/pages/BrowserEditPage.tsx
 11 frontend/src/modules/browser/pages/BrowserListPage.tsx
 15 frontend/src/modules/browser/pages/CoreManagementPage.tsx
 12 frontend/src/modules/browser/pages/browserList/useBrowserListViewState.ts

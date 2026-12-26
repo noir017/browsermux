@@ -40,3 +40,14 @@ test('窄屏和宽屏的布局分开记，默认值也不同', { skip }, () => {
   window.innerWidth = 1440;
   assert.strictEqual(loadLayout('view', 'card', 'card'), 'table', '电脑上不受手机上的选择影响');
 });
+
+test('保存实例前能认出别处改了哪几项', { skip }, () => {
+  const { changedFields } = require('../../frontend/src/mux/profileConflict/changes.ts');
+  const before = { profileName: '甲', tags: ['a'], proxyMode: 'fixed', proxyId: 'p1', updatedAt: '1', running: false };
+  assert.deepStrictEqual(changedFields(before, { ...before, updatedAt: '2', running: true, lastStartAt: 'x' }), [], '启动、停止不算改过');
+  assert.deepStrictEqual(changedFields({ ...before, coreId: '' }, { ...before, coreId: 'default' }), [], '启动时会把空的内核写成 default，都表示用默认内核');
+  assert.deepStrictEqual(changedFields(before, { ...before, tags: ['a', 'b'], proxyId: 'p2' }), ['代理', '标签']);
+  const dynamic = { ...before, proxyMode: 'dynamic', proxyGroupName: '香港' };
+  assert.deepStrictEqual(changedFields(dynamic, { ...dynamic, proxyId: 'p9' }), [], '动态代理每次启动都会换节点');
+  assert.deepStrictEqual(changedFields(dynamic, { ...dynamic, proxyGroupName: '日本' }), ['代理']);
+});

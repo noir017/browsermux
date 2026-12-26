@@ -6,6 +6,7 @@ import type { BrowserCore, BrowserFingerprintCapabilityReport, BrowserFingerprin
 import { browserProxyResolveLocation, checkBrowserProfileFingerprint, createBrowserProfile, fetchAllTags, fetchBrowserCores, fetchBrowserFingerprintCapabilityTable, fetchBrowserProfileFingerprintMatrix, fetchBrowserProfiles, fetchBrowserProxies, fetchBrowserProxyVirtualGroups, fetchBrowserSettings, fetchGroups, openBrowserFingerprintCheck, openUserDataDir, updateBrowserProfile, validateProxyConfig } from '../api'
 import { FingerprintPanel } from '../components/FingerprintPanel'
 import { NativeNotice } from '../../../mux/native'
+import { useProfileConflict } from '../../../mux/profileConflict/useProfileConflict'
 import { applyLocaleToFingerprintArgs, validateFingerprintArgs, withAdaptiveDefaultWindowSize } from '../utils/fingerprintSerializer'
 import { TagInput } from '../components/TagInput'
 import { GroupSelector } from '../components/GroupSelector'
@@ -469,6 +470,7 @@ export function BrowserEditPage() {
   const [capabilityTable, setCapabilityTable] = useState<BrowserFingerprintCapabilityTable | null>(null)
   const [launchArgsOpen, setLaunchArgsOpen] = useState(false)
   const [launchArgsHelpOpen, setLaunchArgsHelpOpen] = useState(false)
+  const conflict = useProfileConflict()
 
   useEffect(() => {
     const loadData = async () => {
@@ -505,6 +507,8 @@ export function BrowserEditPage() {
       const list = await fetchBrowserProfiles()
       const current = list.find(item => item.profileId === id)
       if (!current) return
+      conflict.opened(current)
+      setIsDirty(false)
       const currentLaunchArgs = normalizeLaunchArgs(current.launchArgs)
       const normalizedCoreId = !current.coreId || current.coreId.toLowerCase() === 'default'
         ? ''
@@ -532,7 +536,7 @@ export function BrowserEditPage() {
       setLaunchArgsText(currentLaunchArgs.join('\n'))
     }
     loadData()
-  }, [id, isCreate])
+  }, [id, isCreate, conflict.reloads])
 
   // 虚拟分组成员集合：这些成员不作为独立选项出现在实体列表中，
   // 只在所属虚拟分组展开后以只读形式展示（默认收起）。
@@ -647,6 +651,7 @@ export function BrowserEditPage() {
         await createBrowserProfile(payload)
         toast.success('配置已创建')
       } else if (id) {
+        if (!(await conflict.confirm(id))) return
         await updateBrowserProfile(id, payload)
         toast.success('配置已更新')
       }
@@ -1189,6 +1194,7 @@ export function BrowserEditPage() {
       >
         <div className="text-[var(--color-text-secondary)]">{saveError}</div>
       </Modal>
+      {conflict.modal}
     </div>
   )
 }
