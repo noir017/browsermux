@@ -152,7 +152,7 @@ func (t *pageTable) subscribe(p *page, names []string, after uint64) {
 			p.sendLocked(eventMessage(item))
 		}
 	}
-	p.sendLocked(map[string]any{"type": "subscribed", "seq": seq})
+	p.sendLocked(map[string]any{"type": "subscribed", "seq": seq, "now": time.Now().UnixMilli()})
 	// 断线期间弹出的、还没处理完的对话框重新显示一次，页面会按 id 去重。
 	for _, pending := range p.dialogs {
 		p.sendLocked(map[string]any{"type": "dialog", "dialog": pending.dialog})
@@ -321,6 +321,8 @@ func (s *Server) handleSocket(w http.ResponseWriter, r *http.Request) {
 		switch message.Type {
 		case "subscribe":
 			s.pages.subscribe(p, message.Names, message.After)
+		case "ping":
+			p.send(map[string]any{"type": "pong", "now": time.Now().UnixMilli()})
 		case "dialog-result":
 			p.answer(message.ID, message.Result)
 		}

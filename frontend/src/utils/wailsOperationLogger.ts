@@ -22,7 +22,7 @@ function recordOperation(level: 'debug' | 'info' | 'error', method: string, succ
   const logger = app?.FrontendOperationLog
   if (typeof logger !== 'function') return
   try {
-    void logger(level, method, success, Math.max(0, Math.round(durationMs)), String(message || '').slice(0, 1200))
+    logger(level, method, success, Math.max(0, Math.round(durationMs)), String(message || '').slice(0, 1200))?.catch?.(() => undefined)
   } catch {
     // Logging must never break user operations.
   }

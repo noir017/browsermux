@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -335,6 +336,30 @@ func TestRPC(t *testing.T) {
 	}
 	if got := c.rpc("OutsideCall", `[]`)["result"]; got != true {
 		t.Error("其他协程不应被当成网页调用")
+	}
+}
+
+// 网络断开时堆在路上的操作，恢复后才送到，不能再执行。
+func TestLateCallsAreRefused(t *testing.T) {
+	_, _, c := ready(t)
+	call := func(expires time.Time) map[string]any {
+		_, body, _ := c.do("POST", "/__mux/rpc/Add", `[1,{"X":2}]`, pageHeader, c.page, expiresHeader, strconv.FormatInt(expires.UnixMilli(), 10))
+		var result map[string]any
+		_ = json.Unmarshal([]byte(body), &result)
+		return result
+	}
+	if got := call(time.Now().Add(-time.Second)); got["result"] != nil || got["expired"] != true || got["error"] == nil {
+		t.Errorf("过期的调用应当拒绝: %v", got)
+	}
+	if got := call(time.Now().Add(3 * time.Second)); got["result"] == nil {
+		t.Errorf("没有过期的调用应当执行: %v", got)
+	}
+	// 网页据此知道连接还通，以及服务器的时间。
+	if err := c.conn.WriteJSON(map[string]any{"type": "ping"}); err != nil {
+		t.Fatal(err)
+	}
+	if now, _ := c.next("pong")["now"].(float64); time.Since(time.UnixMilli(int64(now))).Abs() > time.Minute {
+		t.Errorf("服务器时间 = %v", now)
 	}
 }
 

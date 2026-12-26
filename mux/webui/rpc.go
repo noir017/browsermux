@@ -13,9 +13,14 @@ import (
 	"sort"
 	"strconv"
 	"sync"
+	"time"
 )
 
-const maxRPCBody = 64 << 20
+const (
+	maxRPCBody = 64 << 20
+	// expiresHeader 是这次调用最晚在什么时候开始执行，按服务器的时间算（毫秒）。
+	expiresHeader = "X-Mux-Expires"
+)
 
 // methodSet 是可以从网页调用的函数，与桌面版绑定给前端的一致：目标对象的全部导出方法。
 type methodSet map[string]reflect.Value
@@ -125,6 +130,10 @@ func (s *Server) handleRPC(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusConflict, map[string]any{"error": "页面连接已断开，请刷新后重试"})
 		return
 	}
+	if expired(r) {
+		writeJSON(w, http.StatusConflict, map[string]any{"error": "操作没有及时送到服务器，没有执行，请重试", "expired": true})
+		return
+	}
 	var args []json.RawMessage
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxRPCBody)).Decode(&args); err != nil && !errors.Is(err, io.EOF) {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "请求格式错误: " + err.Error()})
@@ -140,6 +149,13 @@ func (s *Server) handleRPC(w http.ResponseWriter, r *http.Request) {
 	}
 	s.offerDownloads(current)
 	writeJSON(w, http.StatusOK, map[string]any{"result": result})
+}
+
+// expired 判断这次调用是不是在路上耽搁太久。网络断开时，请求会堆在路上，恢复后才送到；
+// 那时页面已经报过错，用户也可能不想做了，不能再执行。
+func expired(r *http.Request) bool {
+	at, err := strconv.ParseInt(r.Header.Get(expiresHeader), 10, 64)
+	return err == nil && time.Now().UnixMilli() > at
 }
 
 func writeJSON(w http.ResponseWriter, status int, value any) {

@@ -5,12 +5,66 @@
   // 用 getRandomValues 而不是 randomUUID：后者在 http 地址下不可用。
   const page = Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join('');
 
+  // 网页专用的文字，跟随「系统设置 → 语言」。
+  const t = (zh, en) => {
+    try { return JSON.parse(localStorage.getItem('app_settings')).language === 'en-US' ? en : zh; } catch { return zh; }
+  };
+
+  const element = (tag, props = {}, ...children) => {
+    const node = Object.assign(document.createElement(tag), props);
+    node.append(...children);
+    return node;
+  };
+
   // ---- 连接 ----
+  const noticeAfter = 2000; // 断开多久后提示。提示之前点的操作先等着，之后点的马上报错
+  const firstWait = 5000;   // 刚打开页面时等多久
+  const answerWait = 4000;  // 问了服务器这么久没有回音，就当作断开
+  const callValid = 3000;   // 调用要在这么久内送到，否则服务器拒绝执行。要比 answerWait 短：报了错的操作不能再执行
+
   const listeners = new Map(); // 事件名 -> Set<{ callback, left }>
   let socket = null;
   let lastSeq = 0;
   let retry = 0;
-  let onReady = [];
+  let live = false;       // 连接可用
+  let everLive = false;
+  let offline = false;    // 已经提示断开
+  let waiting = [];       // 等连接可用的调用
+  let probing = 0;
+  let clock = 0;          // 服务器的时间减去本机的时间
+  const inFlight = new Set();
+
+  const banner = {
+    node: null,
+    show(text) {
+      this.hide();
+      this.node = element('div', { className: 'bmux-banner', textContent: text });
+      this.node.setAttribute('role', 'alert');
+      this.node.style = 'position:fixed;z-index:2147483000;top:8px;left:50%;transform:translateX(-50%);box-sizing:border-box;width:max-content;max-width:calc(100vw - 16px);padding:8px 16px;border-radius:10px;background:#b45309;color:#fff;font-size:14px;line-height:1.5;box-shadow:0 6px 20px rgba(0,0,0,.25)';
+      document.body.append(this.node);
+    },
+    hide() { this.node?.remove(); this.node = null; },
+  };
+  const goOffline = () => {
+    offline = true;
+    const reason = everLive
+      ? t('和服务器的连接断开了，正在重连。现在点的操作不会执行。', 'Disconnected from the server. Reconnecting… Actions won’t run until then.')
+      : t('连不上服务器。用了反向代理的话，请检查它有没有转发 WebSocket、有没有保留 Host 请求头。', 'Can’t connect to the server. If it’s behind a reverse proxy, make sure the proxy forwards WebSocket and keeps the Host header.');
+    banner.show(reason);
+    waiting.splice(0).forEach(call => call.reject(notRun()));
+    // 已经发出去的不再等，网络恢复后服务器也会拒绝执行过期的。
+    inFlight.forEach(request => request.abort());
+  };
+  let offlineTimer = setTimeout(goOffline, firstWait);
+
+  const notRun = () => t('和服务器的连接断开了，操作没有执行，请等重新连上后再试', 'Disconnected from the server. The action was not run; try again once reconnected');
+  const unsure = () => t('和服务器的连接断开了，不确定这次操作有没有执行，请先刷新看看', 'Disconnected from the server. The action may or may not have run; refresh to check');
+  // 后台自动刷新之类没有人处理的失败，横幅已经说明了，不要每次都记进通知中心。
+  addEventListener('unhandledrejection', event => {
+    if (![notRun(), unsure()].includes(String(event.reason))) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+  });
 
   // after 只在断线重连时填写，用来补发错过的事件；平时新增监听不应收到以前的事件。
   const subscribe = (after = 0) => {
@@ -19,22 +73,59 @@
     }
   };
   const answer = (id, ok, value = '') => {
-    if (socket?.readyState === WebSocket.OPEN) {
-      socket.send(JSON.stringify({ type: 'dialog-result', id, result: { ok, value } }));
-      return true;
-    }
-    return false;
+    if (!live) return false;
+    socket.send(JSON.stringify({ type: 'dialog-result', id, result: { ok, value } }));
+    return true;
   };
   const toLogin = () => location.replace(url('login'));
 
+  // 换网络、休眠、VPN 断开时，浏览器可能很久都不知道连接已经不通，所以主动问。
+  const probe = () => {
+    if (!live || probing) return;
+    const asked = socket;
+    asked.send(JSON.stringify({ type: 'ping' }));
+    probing = setTimeout(() => { closed(asked); goOffline(); }, answerWait);
+  };
+  setInterval(probe, 15000);
+
+  const ready = message => {
+    // 路上花的时间会让算出来的差值偏小，所以取最大的。每次重连重新算，适应改过的系统时间。
+    clock = live ? Math.max(clock, message.now - Date.now()) : message.now - Date.now();
+    if (live) return;
+    if (offline && !everLive) return location.reload(); // 页面内容都没有加载出来
+    live = everLive = true;
+    offline = false;
+    retry = 0;
+    clearTimeout(offlineTimer);
+    banner.hide();
+    waiting.splice(0).forEach(call => call.resolve());
+  };
+
+  const closed = from => {
+    if (from !== socket) return;
+    socket = null;
+    from.onopen = from.onmessage = from.onclose = null;
+    from.close();
+    clearTimeout(probing);
+    probing = 0;
+    if (live) {
+      live = false;
+      offlineTimer = setTimeout(goOffline, noticeAfter);
+    }
+    setTimeout(connect, Math.min(500 * 2 ** retry++, 10000));
+    // WebSocket 不会告诉我们是不是登录失效，要另外问一次。
+    fetch(url('bridge.js'), { cache: 'no-store', signal: AbortSignal.timeout(5000) })
+      .then(response => { if (response.status === 401) toLogin(); }, () => {});
+  };
+
   const connect = () => {
-    socket = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}${url('socket')}?page=${page}`);
-    socket.onopen = () => {
-      retry = 0;
-      subscribe(lastSeq);
-      onReady.splice(0).forEach(resolve => resolve());
-    };
-    socket.onmessage = ({ data }) => {
+    const current = socket = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}${url('socket')}?page=${page}`);
+    const giveUp = setTimeout(() => closed(current), 10000);
+    current.onopen = () => subscribe(lastSeq);
+    current.onclose = () => { clearTimeout(giveUp); closed(current); };
+    current.onmessage = ({ data }) => {
+      clearTimeout(probing);
+      probing = 0;
       const message = JSON.parse(data);
       if (message.type === 'event') {
         if (message.seq <= lastSeq) return;
@@ -43,6 +134,10 @@
       } else if (message.type === 'subscribed') {
         // 服务重启后序号会重新开始，所以总是以服务器的为准。
         lastSeq = message.seq;
+        clearTimeout(giveUp);
+        ready(message);
+      } else if (message.type === 'pong') {
+        ready(message);
       } else if (message.type === 'dialog') {
         showDialog(message.dialog);
       } else if (message.type === 'dialog-closed') {
@@ -54,38 +149,49 @@
         link.click();
       }
     };
-    socket.onclose = async () => {
-      // WebSocket 不会告诉我们是不是登录失效，要另外问一次。
-      const response = await fetch(url('bridge.js'), { method: 'GET', cache: 'no-store' }).catch(() => null);
-      if (response?.status === 401) return toLogin();
-      setTimeout(connect, Math.min(500 * 2 ** retry++, 10000));
-    };
   };
-  const connected = () => socket?.readyState === WebSocket.OPEN
-    ? Promise.resolve()
-    : new Promise(resolve => onReady.push(resolve));
+  const connected = async () => {
+    if (live) return;
+    if (offline) throw notRun();
+    await new Promise((resolve, reject) => waiting.push({ resolve, reject }));
+  };
 
   // ---- window.go ----
-  const send = async (method, args) => {
+  const send = async (method, args, attempt = 1) => {
     await connected();
+    const through = socket;
+    const body = JSON.stringify(args.map(value => value === undefined ? null : value));
+    const request = new AbortController();
     let response;
+    inFlight.add(request);
+    probe();
     try {
       response = await fetch(url(`rpc/${method}`), {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'X-Mux-Page': page },
-        body: JSON.stringify(args.map(value => value === undefined ? null : value)),
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Mux-Page': page,
+          // 内容多的，按每秒 50 KB 多留一些时间。
+          'X-Mux-Expires': String(Math.round(Date.now() + clock + callValid + body.length / 50)),
+        },
+        body,
+        signal: request.signal,
       });
     } catch {
-      throw '和服务器的连接断开了，请稍后再试';
+      throw unsure();
+    } finally {
+      inFlight.delete(request);
     }
     if (response.status === 401) {
       toLogin();
-      throw '登录已失效';
+      throw t('登录已失效', 'Your session has expired');
     }
-    const body = await response.json().catch(() => ({ error: `服务器返回了 HTTP ${response.status}` }));
+    const reply = await response.json().catch(() => ({ error: t(`服务器返回了 HTTP ${response.status}`, `The server returned HTTP ${response.status}`) }));
+    // 连接一直通着却过期了，是在浏览器里排队太久：同时进行的请求太多。没有执行过，可以重新发。
+    if (reply.expired && live && socket === through && attempt < 5) return send(method, args, attempt + 1);
     // Wails 失败时抛出的是字符串，保持一致。
-    if (body.error !== undefined) throw body.error;
-    return body.result ?? null;
+    if (reply.error !== undefined) throw reply.error;
+    return reply.result ?? null;
   };
   window.go = { main: { App: Object.fromEntries(boot.methods.map(name => [name, (...args) => send(name, args)])) } };
 
@@ -156,11 +262,6 @@
 
   // ---- 对话框 ----
   const dialogs = new Map();
-  const element = (tag, props = {}, ...children) => {
-    const node = Object.assign(document.createElement(tag), props);
-    node.append(...children);
-    return node;
-  };
   const style = `
     .bmux-dialog { margin: auto; border: 0; padding: 0; border-radius: 16px; width: min(440px, calc(100vw - 32px)); background: var(--color-bg-surface, #fff); color: var(--color-text-primary, #1e293b); box-shadow: 0 20px 60px rgba(0,0,0,.25); font-size: 14px; }
     .bmux-dialog::backdrop { background: rgba(15,23,42,.45); }
