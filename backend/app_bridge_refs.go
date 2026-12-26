@@ -26,6 +26,7 @@ type profileProxyBridgeRef struct {
 	Lease         uint64 // 连接器那次启动的编号，释放时带回
 }
 
+// valid 表示有连接器要释放。直接连的节点没有连接器，只记 ProxyID，用来查哪个实例在用这个节点。
 func (ref profileProxyBridgeRef) valid() bool {
 	return strings.TrimSpace(ref.Engine) != "" && strings.TrimSpace(ref.Key) != ""
 }
@@ -41,7 +42,7 @@ func newProfileProxyBridgeRef(engine string, key string, proxyID string, connect
 
 func (a *App) bindProfileProxyBridge(profileId string, ref profileProxyBridgeRef) {
 	profileId = strings.TrimSpace(profileId)
-	if profileId == "" || !ref.valid() {
+	if profileId == "" || !ref.valid() && ref.ProxyID == "" {
 		return
 	}
 

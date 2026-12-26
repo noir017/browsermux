@@ -258,7 +258,7 @@ func (a *App) acquireBrowserProxyBridge(profileID string, profileName string, pr
 		ref.Lease = a.xrayMgr.BridgeLease(bridgeKey, socksURL)
 		return socksURL, ref, bridgeKey != "", nil
 	case proxy.ProxyKernelNative:
-		return proxyConfig, profileProxyBridgeRef{}, false, nil
+		return proxyConfig, newProfileProxyBridgeRef("", "", proxyID, connectorType), false, nil
 	default:
 		return "", profileProxyBridgeRef{}, false, fmt.Errorf("实例启动失败：无法为协议 %s 选择代理内核", resolution.Protocol)
 	}

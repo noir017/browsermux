@@ -334,3 +334,54 @@ func TestRealProxySwitchAndCrash(t *testing.T) {
 		t.Fatalf("崩溃后应当自动换到剩下的节点，实际 %q", got)
 	}
 }
+
+// 直接连的节点没有连接器，坏了以后只提醒；点了切换才换节点，全程不能直连。
+func TestRealProxySwitchWithoutConnector(t *testing.T) {
+	env := newRealProxyEnv(t)
+	env.setRuntimeContext(context.Background())
+	env.browserMgr.ProxyVirtualGroupMemberStateDAO = browser.NewSQLiteProxyVirtualGroupMemberStateDAO(env.db.GetConn())
+	env.config.ProxyCheck.SpeedTargetID = "local"
+	env.config.ProxyCheck.Targets = []config.ProxyCheckTarget{{ID: "local", Type: "speed", URL: env.origin.URL, TimeoutMs: 2000}}
+	suggested := make(chan struct{}, 8)
+	AttachWeb(env.App, nil, func(name string, _ []any) {
+		if name == switchSuggested {
+			suggested <- struct{}{}
+		}
+	})
+	a, b := proxytest.OpenSocksOn(t, 0), proxytest.OpenSocksOn(t, 0)
+	if err := env.browserMgr.ProxyDAO.ReplaceAll([]browser.Proxy{{ProxyId: "a", ProxyName: "a", ProxyConfig: "socks5://" + a.Address()}, {ProxyId: "b", ProxyName: "b", ProxyConfig: "socks5://" + b.Address()}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := env.browserMgr.ProxyVirtualGroupDAO.Upsert(browser.ProxyVirtualGroup{GroupId: "vg", GroupName: "组", Strategy: browser.ProxyVirtualGroupStrategySticky, SelectedProxyId: "a", MemberProxyIds: []string{"a", "b"}}); err != nil {
+		t.Fatal(err)
+	}
+	env.invalidateVirtualGroupSnapshot()
+	for _, id := range []string{"a", "b"} {
+		env.BrowserProxyTestSpeed(id)
+	}
+	profile := env.profile("direct-node", "")
+	profile.ProxyMode, profile.ProxyId = browser.ProxyModeFixed, "vg"
+	env.start(profile)
+	pid, before := profile.Pid, a.Conns()
+	if !env.visit(profile) || a.Conns() == before {
+		t.Fatal("应当经节点 a 打开网页")
+	}
+
+	a.Close()
+	env.BrowserProxyTestSpeed("a")
+	proxytest.Eventually(t, "收到提醒", func() bool { return len(suggested) > 0 })
+	if env.visit(profile) || profile.Pid != pid {
+		t.Fatal("节点坏了应当打不开网页，浏览器也不应当重启")
+	}
+	if err := env.BrowserProxySwitchAndRestart(profile.ProfileId, "a"); err != nil {
+		t.Fatal(err)
+	}
+	before = b.Conns()
+	if !env.visit(env.browserMgr.Profiles[profile.ProfileId]) || b.Conns() == before {
+		t.Fatal("点了切换以后应当经节点 b 打开网页")
+	}
+	b.Close()
+	if env.visit(env.browserMgr.Profiles[profile.ProfileId]) {
+		t.Fatal("节点都坏了以后直连到了网站")
+	}
+}

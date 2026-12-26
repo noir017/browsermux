@@ -102,10 +102,8 @@ func (a *App) startBrowserProfileWithPlan(input browserStartInput, plan *browser
 			profile.Background = plan.silent
 			a.markProfileRunningLocked(input.ProfileID, profile, cmd, cmd.Process.Pid, stableDebugPort, true, joinBrowserStartWarnings(profile.RuntimeWarning, plan.extensionWarning))
 			a.setBrowserProcessMonitorLocked(input.ProfileID, monitor)
-			if plan.acquiredProxyBridge.valid() {
-				a.bindProfileProxyBridge(input.ProfileID, plan.acquiredProxyBridge)
-				plan.releaseProxyBridge = false
-			}
+			a.bindProfileProxyBridge(input.ProfileID, plan.acquiredProxyBridge)
+			plan.releaseProxyBridge = false
 			if !plan.silent && len(plan.deferredStartTargets) > 0 {
 				deferredPlan := deferredStartTargetsPlan{targets: plan.deferredStartTargets, newTabs: plan.deferredStartNewTabs}
 				if err := openDeferredStartTargets(stableDebugPort, deferredPlan); err != nil {
@@ -195,10 +193,8 @@ func (a *App) startBrowserProfileWithPlan(input browserStartInput, plan *browser
 		if len(plan.deferredStartTargets) > 0 {
 			a.storeDeferredStartTargets(input.ProfileID, plan.deferredStartTargets, plan.deferredStartNewTabs, plan.silent)
 		}
-		if plan.acquiredProxyBridge.valid() {
-			a.bindProfileProxyBridge(input.ProfileID, plan.acquiredProxyBridge)
-			plan.releaseProxyBridge = false
-		}
+		a.bindProfileProxyBridge(input.ProfileID, plan.acquiredProxyBridge)
+		plan.releaseProxyBridge = false
 
 		log.Warn("浏览器窗口已启动，但调试接口在等待窗口内未就绪，转入后台附着",
 			logger.F("profile_id", input.ProfileID),
