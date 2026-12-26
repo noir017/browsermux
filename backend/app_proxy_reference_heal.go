@@ -61,12 +61,14 @@ func (a *App) ReconcileProxyReferences() ProxyReferenceHealReport {
 	report.ProfileBindingsCleared = a.healProfileProxyBindings()
 	// 拉取代理自愈只修改传入的池；由本入口负责持久化。
 	// SaveBrowserProxies 内已包含同样的自愈，这里只在启动/重载路径需要通过总入口触发。
+	a.mux.proxyPoolMu.Lock()
 	if pool, ok := a.loadProxyPoolForHeal(); ok {
 		report.FetchProxiesCleared, _ = a.healFetchProxyReferences(pool)
 		if report.FetchProxiesCleared > 0 {
 			_ = a.saveProxiesWithoutHeal(pool)
 		}
 	}
+	a.mux.proxyPoolMu.Unlock()
 	report.ProfileGroupsCleared = a.healProfileGroupRefs()
 
 	if report.ProfileBindingsCleared > 0 || report.FetchProxiesCleared > 0 || report.ProfileGroupsCleared > 0 {
@@ -94,11 +96,11 @@ func (a *App) healProfileProxyBindings() int {
 	if !ok {
 		return 0
 	}
-	proxyIDs := make(map[string]struct{}, len(pool))
+	proxyIDs := make(map[string]string, len(pool)) // 值是节点异常的说明，正常为空
 	for _, row := range pool {
 		id := strings.ToLower(strings.TrimSpace(row.ProxyId))
 		if id != "" {
-			proxyIDs[id] = struct{}{}
+			proxyIDs[id] = browser.MissingProxyNotice(row)
 		}
 	}
 
@@ -136,9 +138,9 @@ func (a *App) healProfileProxyBindings() int {
 		if currentID == "__direct__" || currentID == "__local__" {
 			continue
 		}
-		if _, exists := proxyIDs[strings.ToLower(currentID)]; exists {
-			if profile.ProxyBindError != "" {
-				profile.ProxyBindError = ""
+		if notice, exists := proxyIDs[strings.ToLower(currentID)]; exists {
+			if profile.ProxyBindError != notice {
+				profile.ProxyBindError = notice
 				profile.UpdatedAt = nowRFC3339()
 				changedCount++
 			}
@@ -222,7 +224,7 @@ func (a *App) healFetchProxyReferences(pool []BrowserProxy) (int, bool) {
 		pool[index].SourceLastRefreshError = "拉取代理已删除，已回退直连拉取；如订阅无法访问请重新选择拉取代理"
 		clearedCount++
 		logger.New("ProxySource").Info("订阅拉取代理已失效，回退直连",
-			logger.F("source", sourceKey),
+			logger.F("source", sourceLogID(sourceKey)),
 			logger.F("fetch_proxy_id", fetchID),
 		)
 	}

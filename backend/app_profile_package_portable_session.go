@@ -219,6 +219,9 @@ func (a *App) collectPortableProfileSessions(profiles []browser.Profile) (map[st
 			}
 			return nil, fmt.Errorf("实例「%s」停止失败，未生成迁移包: %w", profile.ProfileName, stopErr)
 		}
+		if err := a.muxWaitBrowserExit(&profile); err != nil {
+			return nil, fmt.Errorf("实例「%s」未生成迁移包: %w", profile.ProfileName, err)
+		}
 		sessions[profileID] = cookies
 	}
 	return sessions, nil

@@ -32,6 +32,9 @@ func Load(configPath string) (*Config, error) {
 		}
 		return nil, fmt.Errorf("读取配置文件失败: %w", err)
 	}
+	if err := checkComplete(configPath, data); err != nil {
+		return nil, fmt.Errorf("配置文件已损坏: %w", err)
+	}
 
 	var config Config
 	if err := yaml.Unmarshal(data, &config); err != nil {
@@ -63,7 +66,7 @@ func (c *Config) SaveLocked(configPath string) error {
 	if err := os.MkdirAll(filepath.Dir(configPath), 0o755); err != nil {
 		return fmt.Errorf("创建配置目录失败: %w", err)
 	}
-	if err := os.WriteFile(configPath, data, 0o644); err != nil {
+	if err := writeWithCopy(configPath, data); err != nil {
 		return fmt.Errorf("写入配置文件失败: %w", err)
 	}
 
@@ -83,14 +86,16 @@ type ProxyStore struct {
 	Proxies []BrowserProxy `yaml:"proxies"`
 }
 
-// LoadProxies 从独立文件加载代理列表
-func LoadProxies(path string) ([]BrowserProxy, error) {
+func loadProxiesFile(path string) ([]BrowserProxy, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		if os.IsNotExist(err) {
 			return nil, nil
 		}
 		return nil, fmt.Errorf("读取代理文件失败: %w", err)
+	}
+	if err := checkComplete(path, data); err != nil {
+		return nil, fmt.Errorf("代理文件已损坏: %w", err)
 	}
 	var store ProxyStore
 	if err := yaml.Unmarshal(data, &store); err != nil {
@@ -109,7 +114,7 @@ func SaveProxies(path string, proxies []BrowserProxy) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return fmt.Errorf("创建代理目录失败: %w", err)
 	}
-	if err := os.WriteFile(path, data, 0o644); err != nil {
+	if err := writeWithCopy(path, data); err != nil {
 		return fmt.Errorf("写入代理文件失败: %w", err)
 	}
 	return nil

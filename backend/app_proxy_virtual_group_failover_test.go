@@ -251,10 +251,16 @@ func TestProfileIDsUsingProxy(t *testing.T) {
 	}
 }
 
-// 降级驱动：探测把成员降级后，运行中的实例自动切到组内其他可用成员。
-func TestDegradedProxyTriggersRunningInstanceFailover(t *testing.T) {
+// 探测把成员降级后只提醒：不能因为测速失败重启正在用的浏览器，由用户决定是否切换。
+func TestDegradedProxySuggestsSwitchWithoutRestart(t *testing.T) {
 	app := newVirtualGroupHealthTestApp(t)
 	app.setRuntimeContext(context.Background())
+	suggested := make(chan struct{}, 8)
+	AttachWeb(app, nil, func(name string, _ []any) {
+		if name == "proxy:virtual-group:switch-suggested" {
+			suggested <- struct{}{}
+		}
+	})
 	testedAt := time.Now().Format(time.RFC3339)
 	group := browser.ProxyVirtualGroup{
 		GroupId:        "vg-degrade-failover",
@@ -282,27 +288,20 @@ func TestDegradedProxyTriggersRunningInstanceFailover(t *testing.T) {
 	app.browserMgr.Mutex.Unlock()
 	app.bindProfileProxyBridge("profile-live", newProfileProxyBridgeRef("xray", "key-a", "proxy-a", config.BrowserConnectorXray))
 
-	// 连续两次探测失败 → proxy-a 降级 → 触发运行中实例故障切换。
+	// 连续两次探测失败 → proxy-a 降级 → 提醒用户。
 	probeOutcome := browser.MemberProbeOutcome{Ok: false, Error: "dial timeout", Engine: "xray", ConnectorType: config.BrowserConnectorXray, At: time.Now()}
 	app.recordVirtualGroupMemberProbe("proxy-a", probeOutcome)
 	app.recordVirtualGroupMemberProbe("proxy-a", probeOutcome)
 
-	// 等待异步故障切换任务尝试完成（冷却/次数允许首次切换）。
-	deadline := time.Now().Add(3 * time.Second)
-	for time.Now().Before(deadline) {
-		app.proxyFailoverMu.Lock()
-		attempted := app.proxyFailoverCount["profile-live"] > 0
-		app.proxyFailoverMu.Unlock()
-		if attempted {
-			break
-		}
-		time.Sleep(20 * time.Millisecond)
+	time.Sleep(200 * time.Millisecond)
+	if len(suggested) != 1 {
+		t.Fatalf("降级后应当提醒一次，实际 %d 次", len(suggested))
 	}
 	app.proxyFailoverMu.Lock()
 	attempt := app.proxyFailoverCount["profile-live"]
 	app.proxyFailoverMu.Unlock()
-	if attempt == 0 {
-		t.Fatal("降级后未触发运行中实例故障切换")
+	if attempt != 0 || !app.isProfileRunning("profile-live") {
+		t.Fatalf("测速失败不应当重启实例，尝试了 %d 次", attempt)
 	}
 	// 降级成员应被移出候选，不再分配。
 	candidates := app.pickVirtualGroupStartProxies(group, app.getLatestProxies(), "profile-live")

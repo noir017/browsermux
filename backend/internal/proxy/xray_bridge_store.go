@@ -35,6 +35,12 @@ func (m *XrayManager) tryReuseBridge(key string, pin bool) (string, bool) {
 			m.mu.Unlock()
 			return socksURL, true
 		}
+		if bridge.RefCount > 0 && !bridge.Stopping {
+			// 还有实例在用，留给 watchBridge 在原端口恢复。
+			m.mu.Unlock()
+			m.stopBridgeProcess(bridge)
+			return "", false
+		}
 
 		bridge.Stopping = true
 		stale = bridge
@@ -82,7 +88,7 @@ func (m *XrayManager) registerBridge(key string, bridge *XrayBridge, pin bool) (
 		delete(m.Bridges, key)
 		duplicate = existing
 		if transferredRefCount > 0 && !pin {
-			bridge.RefCount = transferredRefCount
+			bridge.RefCount, bridge.Lease = transferredRefCount, existing.Lease
 		}
 	}
 

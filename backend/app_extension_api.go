@@ -270,11 +270,7 @@ func (a *App) extensionDownloadHTTPClient(useProxy bool, proxyConfig string) (*h
 }
 
 func proxyConfigLogPrefix(proxyConfig string) string {
-	proxyConfig = strings.TrimSpace(proxyConfig)
-	if len(proxyConfig) <= 24 {
-		return proxyConfig
-	}
-	return proxyConfig[:24]
+	return logger.RedactProxyConfig(proxyConfig)
 }
 
 // extensionMaintenanceWaitTimeout 导入插件等待维护锁的最长时间。

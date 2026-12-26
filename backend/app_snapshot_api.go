@@ -30,7 +30,7 @@ func (a *App) BrowserSnapshotCreate(profileId, name string) (SnapshotInfo, error
 	if err != nil {
 		return SnapshotInfo{}, err
 	}
-	if profile.Running {
+	if profilePackageProfileIsRunning(a, *profile) {
 		return SnapshotInfo{}, fmt.Errorf("请先停止实例再创建快照")
 	}
 
@@ -70,6 +70,8 @@ func (a *App) BrowserSnapshotCreate(profileId, name string) (SnapshotInfo, error
 
 	metaData, _ := json.Marshal(info)
 	if err := os.WriteFile(metaPath, metaData, 0o644); err != nil {
+		_ = os.Remove(metaPath)
+		_ = os.Remove(zipPath)
 		return SnapshotInfo{}, err
 	}
 
@@ -121,7 +123,7 @@ func (a *App) BrowserSnapshotRestore(profileId, snapshotId string) error {
 	if err != nil {
 		return err
 	}
-	if profile.Running {
+	if profilePackageProfileIsRunning(a, *profile) {
 		return fmt.Errorf("请先停止实例再恢复快照")
 	}
 
@@ -136,14 +138,7 @@ func (a *App) BrowserSnapshotRestore(profileId, snapshotId string) error {
 	}
 	_ = metaPath
 
-	userDataDir := a.browserMgr.ResolveUserDataDir(profile)
-	if err := os.RemoveAll(userDataDir); err != nil {
-		return fmt.Errorf("清空用户数据目录失败: %w", err)
-	}
-	if err := os.MkdirAll(userDataDir, 0o755); err != nil {
-		return err
-	}
-	return snapshot.UnzipTo(zipPath, userDataDir)
+	return a.muxRestoreSnapshot(profile, zipPath)
 }
 
 // BrowserSnapshotDelete 删除快照

@@ -9,7 +9,7 @@ import (
 )
 
 func (s *LaunchServer) launchSuccessPayload(profile *browser.Profile, launchCode string) map[string]interface{} {
-	cdpURL := s.CDPURL()
+	cdpURL := s.profileCDPURL(profile)
 	cdpPort := s.Port()
 	if cdpURL == "" && profile != nil && profile.DebugReady && profile.DebugPort > 0 {
 		cdpPort = profile.DebugPort
@@ -198,7 +198,7 @@ func (s *LaunchServer) launchBatchSuccessPayload(profiles []*browser.Profile) ma
 	}
 
 	activeProfile, _, _ := summarizeLaunchedProfiles(profiles)
-	cdpURL := s.CDPURL()
+	cdpURL := s.profileCDPURL(activeProfile)
 	cdpPort := s.Port()
 	if cdpURL == "" && activeProfile != nil && activeProfile.DebugReady && activeProfile.DebugPort > 0 {
 		cdpPort = activeProfile.DebugPort

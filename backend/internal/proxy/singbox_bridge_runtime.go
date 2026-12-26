@@ -29,7 +29,7 @@ func (m *SingBoxManager) AcquireBridge(proxyConfig string, proxies []config.Brow
 }
 
 // ReleaseBridge 释放一个已占用的桥接引用；空闲桥接会由后台回收协程延迟清理。
-func (m *SingBoxManager) ReleaseBridge(key string) {
+func (m *SingBoxManager) ReleaseBridge(key string, lease ...uint64) {
 	key = strings.TrimSpace(key)
 	if key == "" {
 		return
@@ -39,7 +39,7 @@ func (m *SingBoxManager) ReleaseBridge(key string) {
 	defer m.mu.Unlock()
 
 	bridge, ok := m.Bridges[key]
-	if !ok || bridge == nil {
+	if !ok || bridge == nil || bridgeLeaseReleased(bridge.Lease, lease) {
 		return
 	}
 	if bridge.RefCount > 0 {
@@ -85,7 +85,9 @@ func (m *SingBoxManager) ensureBridgeContext(ctx context.Context, proxyConfig st
 	if err := ctx.Err(); err != nil {
 		return "", "", err
 	}
-	if socksURL, reused := m.tryReuseBridge(key, pin); reused {
+	if socksURL, reused, err := m.reuseOrWaitBridge(ctx, key, pin); err != nil {
+		return "", "", err
+	} else if reused {
 		log.Info("复用 sing-box 桥接", logger.F("engine", "sing-box"), logger.F("key", key[:8]), logger.F("socks_url", socksURL))
 		return socksURL, key, nil
 	}
@@ -195,6 +197,7 @@ func (m *SingBoxManager) launchBridgeOnPortContext(ctx context.Context, log *log
 		Outbound:   cloneStringInterfaceMap(outbound),
 		DNSServers: dnsServers,
 		LastUsedAt: time.Now(),
+		Lease:      nextBridgeLease(),
 	}
 	bridge.startExitWatcher()
 	log.Info("sing-box 内核进程已启动", logger.F("engine", "sing-box"), logger.F("key", key[:8]), logger.F("pid", bridge.Pid), logger.F("port", port))
@@ -320,6 +323,9 @@ func (m *SingBoxManager) waitBridgeSocksReadyContext(ctx context.Context, bridge
 	}()
 	select {
 	case err := <-ready:
+		if err == nil && exitedAfterReady(bridge.ExitDone) {
+			return fmt.Errorf("sing-box 进程提前退出，端口 %d 上应答的是别的程序", bridge.Port)
+		}
 		return err
 	case <-bridge.ExitDone:
 		if err := bridge.exitErr(); err != nil {
@@ -421,6 +427,12 @@ func (m *SingBoxManager) tryReuseBridge(key string, pin bool) (string, bool) {
 			socksURL := fmt.Sprintf("socks5://127.0.0.1:%d", bridge.Port)
 			m.mu.Unlock()
 			return socksURL, true
+		}
+		if bridge.RefCount > 0 && !bridge.Stopping {
+			// 还有实例在用，留给 watchBridge 在原端口恢复。
+			m.mu.Unlock()
+			m.stopBridgeProcess(bridge)
+			return "", false
 		}
 
 		bridge.Stopping = true

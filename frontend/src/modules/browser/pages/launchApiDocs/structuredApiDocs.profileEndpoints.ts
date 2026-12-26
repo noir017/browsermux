@@ -181,7 +181,7 @@ export const PROFILE_API_ENDPOINT_DOCS: StructuredApiEndpointDoc[] = [
       { code: '404', description: '实例不存在。' },
     ],
     notes: [
-      '整份更新，不是 patch。',
+      '整份更新，不是 patch。没有带 userDataDir 时继续用原来的数据目录。',
       'profile.proxyId 与 profile.proxyConfig 同时传时，优先使用 proxyId 对应的代理池节点。',
       '若 proxyId 无效：提供 proxyConfig 则按自定义代理保存；未提供 proxyConfig 则返回 400。',
     ],
@@ -193,7 +193,7 @@ export const PROFILE_API_ENDPOINT_DOCS: StructuredApiEndpointDoc[] = [
     method: 'DELETE',
     path: '/api/profiles/{profileId}',
     purpose: '删除一个未运行中的实例。',
-    description: '删除实例配置并移除关联 launchCode；运行中的实例会被直接拒绝删除。',
+    description: '把实例移入回收站，3 天内可以恢复，launchCode 也一起保留；别的实例要用这个 launchCode 时会让出来。运行中的实例会被直接拒绝删除。',
     fields: [
       { name: 'profileId', type: 'string', required: true, location: 'Path', description: '实例 ID。' },
     ],
@@ -319,7 +319,7 @@ export const PROFILE_API_ENDPOINT_DOCS: StructuredApiEndpointDoc[] = [
   "debugPort": 9333,
   "debugReady": true,
   "cdpPort": 19876,
-  "cdpUrl": "http://127.0.0.1:19876"
+  "cdpUrl": "http://127.0.0.1:19876/cdp/550e8400-e29b-41d4-a716-446655440000"
 }`,
     },
     responseCodes: [
@@ -371,7 +371,7 @@ export const PROFILE_API_ENDPOINT_DOCS: StructuredApiEndpointDoc[] = [
   "profileName": "buyer-001",
   "launchCode": "BUYER_001",
   "debugReady": true,
-  "cdpUrl": "http://127.0.0.1:19876"
+  "cdpUrl": "http://127.0.0.1:19876/cdp/550e8400-e29b-41d4-a716-446655440000"
 }`,
     },
     responseCodes: [

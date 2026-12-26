@@ -46,7 +46,7 @@ function statusLabel(settings: ScheduledBackupSettings) {
     case 'running':
       return '执行中'
     case 'success':
-      return settings.lastSuccessAt ? `上次成功：${formatDate(settings.lastSuccessAt)}` : '最近一次成功'
+      return (settings.lastSuccessAt ? `上次成功：${formatDate(settings.lastSuccessAt)}` : '最近一次成功') + (settings.lastError && `，但有遗漏：${settings.lastError}`)
     case 'skipped':
       return '上次跳过：实例仍在运行'
     case 'failed':

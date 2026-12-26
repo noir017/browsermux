@@ -74,8 +74,15 @@ MCP 端点复用 Launch API 的鉴权配置（`config.yaml` 中的 `launch_serve
 
 stdio 方式不需要额外配置，桥接进程会自己读取本地配置并附加请求头。
 
-服务只监听 `127.0.0.1`，并启用了 DNS rebinding 防护（非本机 Host 头会被拒绝），
-恶意网页无法通过浏览器驱动本地服务。
+写了 `enabled: true` 却没填 `api_key` 时，所有请求都返回 503 并说明原因，不会当成没有开启。
+
+服务只监听 `127.0.0.1`。不管有没有开启鉴权，网页发来的请求都会被拒绝，
+对 `/mcp`、`/api/*` 和 CDP 入口都有效：
+
+- 带有其他网站的 `Origin`，或者 `Sec-Fetch-Site` 是 `cross-site`、`same-site` 的请求返回 403。
+  命令行工具、脚本和 Playwright 不带这些头，不受影响；在地址栏直接打开也可以。
+- `Host` 不是本机地址的请求返回 403，防止恶意网页把自己的域名解析到本机（DNS rebinding）。
+- 有正文的请求必须带 `Content-Type: application/json`，否则返回 415。
 
 ### 经转发从其他机器访问
 
@@ -83,10 +90,11 @@ stdio 方式不需要额外配置，桥接进程会自己读取本地配置并�
 Host 头却是对外地址，上面的防护会把它们一律拒掉：
 
 ```
-Forbidden: invalid Host header "10.0.0.31:19877"
+forbidden: invalid Host header "10.0.0.31:19877"; to allow access through this address, ...
 ```
 
-在 `mcp.allowed_hosts` 里列出客户端实际使用的对外地址即可放行（只写主机名，端口不参与比对）：
+在 `mcp.allowed_hosts` 里列出客户端实际使用的对外地址，重启后放行（只写主机名，端口不参与比对）。
+它对 `/mcp`、`/api/*` 和 CDP 入口都有效，与 MCP 开没开无关：
 
 ```yaml
 mcp:
@@ -96,7 +104,7 @@ mcp:
 
 防护本身仍然有效：DNS rebinding 攻击带的是攻击者自己的域名，不会落在白名单里。
 本机直连和 `ssh -L` 转发（Host 为 localhost）一直可用，不需要配置。
-注意 Launch API 本身没有这层 Host 检查，对外暴露端口前请开启 `launch_server.auth`。
+它只防网页，不验证身份：能连到转发端口的人都能用，对外暴露端口前请开启 `launch_server.auth`。
 
 ## 配置项
 
@@ -105,7 +113,7 @@ mcp:
     enabled: true      # 是否启用 MCP 服务
     path: /mcp         # 挂载路径
     stateless: false   # 无状态模式，不维护会话；此时 GET/DELETE 返回 405
-    allowed_hosts: []  # 经转发访问时额外放行的 Host 主机名，见「经转发从其他机器访问」
+    allowed_hosts: []  # 经转发访问时额外放行的 Host 主机名，对所有接口生效，见「经转发从其他机器访问」
 ```
 
 端口和鉴权在 `launch_server` 段配置，不在这里重复。
@@ -121,7 +129,7 @@ mcp:
 | `ant_instance_list` | 列出实例，可按标签、分组、关键字、运行状态过滤 |
 | `ant_instance_get` | 按 selector 查询单个实例的完整配置 |
 | `ant_instance_create` | 创建实例 |
-| `ant_instance_update` | 更新实例配置（整体替换，非增量合并） |
+| `ant_instance_update` | 更新实例配置（整体替换，非增量合并）；不填 `userDataDir` 时继续用原来的目录；工具里没有的指纹参数、启动参数、恢复上次会话、动态/本地代理保持不变 |
 | `ant_instance_delete` | 删除实例，运行中的实例需先停止 |
 
 ### 运行时
@@ -130,14 +138,14 @@ mcp:
 | --- | --- |
 | `ant_instance_start` | 启动实例，不等待调试端口就绪 |
 | `ant_instance_stop` | 停止实例，会关闭真实浏览器进程 |
-| `ant_runtime_session` | 启动并等待 CDP 就绪，返回 `cdpUrl` |
+| `ant_runtime_session` | 启动并等待 CDP 就绪，返回该实例自己的入口 `cdpUrl`（`/cdp/<实例ID>`） |
 | `ant_runtime_status` | 查询运行态，不触发启动 |
-| `ant_runtime_active` | 查询当前挂在统一 CDP 入口上的实例 |
+| `ant_runtime_active` | 查询当前挂在统一 CDP 入口上的实例，以及本会话省略 `selector` 时会操作哪个实例 |
 
 ### 页面操作（Playwright / CDP）
 
 直接驱动浏览器，不需要事先写好脚本。所有工具的 `selector` 都可省略，
-省略时作用于当前挂在统一 CDP 入口上的实例。
+省略时接着用本会话上次用的实例，见「多个客户端同时使用」。
 
 | 工具 | 说明 |
 | --- | --- |
@@ -153,10 +161,10 @@ mcp:
 | `ant_page_wait` | 等待元素状态、URL 变化或加载完成 |
 | `ant_page_extract` | 抽取元素的文本、HTML 或属性 |
 | `ant_page_evaluate` | 在页面上下文里执行 JavaScript |
-| `ant_page_tabs` | 列出、新建、切换、关闭标签页 |
+| `ant_page_tabs` | 列出、新建、切换、关闭标签页，切换和关闭时用列表里的 `id` 指定 |
 | `ant_page_network` | 最近的网络请求，可按类型 / URL / 状态码过滤，按 id 取详情 |
 | `ant_page_console` | 最近的控制台消息和页面异常，可按级别过滤 |
-| `ant_page_release` | 释放常驻页面会话 |
+| `ant_page_release` | 释放常驻页面会话；别的客户端还在用时连接留着 |
 
 推荐用 `ant_page_snapshot` 而不是 `ant_page_screenshot` 来决定下一步。快照是纯文本：
 
@@ -172,7 +180,7 @@ e4 button "Sign in"
 
 - 编号（`e4`）可直接作为 `element` 传给 click / fill / press / select / hover / check /
   extract / wait；CSS、`text=`、`role=` 选择器照常可用
-- 编号在会话内有效，同一元素再次快照沿用原编号；页面跳转或元素被移除后报
+- 编号不会重复使用，同一元素再次快照沿用原编号；页面跳转或元素被移除后报
   `ref not found: e4 (...)`，需重新快照。元素被框架重新渲染时，若它的角色和名字
   在快照里唯一、现在仍唯一，会自动改绑到新元素
 - `query` 按关键词过滤（空格表示且，`|` 表示或），`limit` 控制行数，超出部分只报数量
@@ -183,6 +191,14 @@ e4 button "Sign in"
 超时不算失败。返回里带 `navigated`（是否跳转）、`changed`（DOM 是否变动）、
 `busy`（到上限仍在变化）、`newTabs`（新开的标签页）；传 `snapshot: true`
 会附上动作后的快照，省一次往返。
+
+`timeoutMs` 只对当次调用有效，默认 30 秒，上限 5 分钟。一次填多个字段时共用这一份时间；
+`ant_page_evaluate` 到时间只是不再等，脚本可能还在页面里运行。
+
+操作不会自动重做。超时或连接中途断开时，操作可能已经执行，报错里会写明并标 `retryable: false`，
+先看页面现状再决定要不要重来；确定没有发给浏览器的报 `not_executed`，可以直接重试。
+
+同一实例上的操作按顺序执行。客户端取消调用或断开连接时，还在排队的操作不再执行，已经发给浏览器的收不回来。
 
 `ant_page_evaluate` 会在页面里执行任意 JavaScript。它没有突破既有权限边界
 （MCP 只监听 localhost 且受 API Key 保护，`ant_script_run` 早已能跑任意 Node 代码），
@@ -244,8 +260,27 @@ e4 button "Sign in"
 4. 需要读数据时用 `ant_page_extract`，需要看版式时用 `ant_page_screenshot`
 5. 操作完调 `ant_page_release` 释放会话（不释放的话空闲一段时间后也会自动回收）
 
-注意统一 CDP 入口同一时刻只指向一个实例。切换目标前建议先用
-`ant_runtime_active` 确认当前挂的是哪个实例。
+指定了 `selector` 的调用只会操作这个实例，`ant_runtime_session` 返回的 `cdpUrl`
+也只通向它，不受其他客户端影响。
+
+### 多个客户端同时使用
+
+每个 MCP 会话各记各的，互不影响：
+
+- **实例**：省略 `selector` 时接着用本会话上次用的实例（操作过页面，或用 `ant_runtime_session`、
+  `ant_instance_start` 打开过）。还没用过时，用统一 CDP 入口上的实例，也就是最近激活的那个；
+  一直没写过 `selector` 的会话，会跟着用户在界面上切换，但不会被别的客户端带走。
+  拿不准时用 `ant_runtime_active` 确认。原生模式的实例每次都必须指定。
+- **标签页**：打开、点击、切换都只作用于自己的当前标签页。第一次操作时接着用最近用过的标签页，
+  所以重新连接后能接着做；**和别人同时用一个实例时，先用 `ant_page_tabs` 的 `new` 开一个自己的**。
+  自己的标签页关掉后，不会落到别人正在用的标签页上。
+- **释放**：`ant_page_release` 只结束自己的使用，返回 `shared: true` 表示别的客户端还在用，
+  连接留着，最后一个释放时才断开。
+
+网络和控制台记录是整个实例的，用 `pageUrl` 区分标签页。同一个实例上的操作仍然按顺序执行。
+
+会话按 MCP 连接区分：共用一个连接的多个任务（例如同一个客户端里并行的子任务）仍然共用实例和标签页，
+要各自指定 `selector`。无状态模式（`stateless: true`）没有会话，所有客户端共用。
 
 ### 页面会话模型
 
@@ -260,6 +295,12 @@ e4 button "Sign in"
   再次调用页面工具会重新建立
 
 释放会话只是断开 CDP 连接，浏览器和页面本身不受影响。
+
+会话重新建立后，返回里会有 `newSession: true`（第一次建立时也有）。这时：
+
+- 每个客户端仍然在自己原来的标签页上，标签页的 `id` 也不变
+- 标签页的序号（`index`）可能变了，要重新列出才能用，否则报 `tab_stale`；一直用 `id` 就不受影响
+- 之前快照里的元素编号失效，要重新快照；网络和控制台记录从头开始
 
 页面工具依赖本地 automation runtime（Node + playwright-core），
 与自动化脚本共用同一套运行时，首次使用需要在 `设置 > 自动化支持` 中完成安装。
@@ -288,8 +329,7 @@ e4 button "Sign in"
 
 **页面工具报「当前没有活动实例」？**
 
-省略 `selector` 时页面工具作用于当前挂在统一 CDP 入口上的实例。
-还没有实例挂上去时，显式传一次 `selector` 即可。
+本会话还没用过实例，统一 CDP 入口上也没有实例。显式传一次 `selector` 即可。
 
 **脚本执行失败？**
 

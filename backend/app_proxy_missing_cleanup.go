@@ -52,6 +52,9 @@ func (a *App) BrowserProxyCleanupMissing(sourceId string, dryRun bool) (ProxyMis
 	a.proxySourceRefreshMu.Lock()
 	defer a.proxySourceRefreshMu.Unlock()
 
+	a.mux.proxyPoolMu.Lock()
+	defer a.mux.proxyPoolMu.Unlock()
+
 	pool := a.getLatestProxies()
 	instanceRefs, groupRefs, fetchRefs := a.collectProxyMissingReferences(pool)
 	remaining, result := planProxyMissingCleanup(pool, sourceId, instanceRefs, groupRefs, fetchRefs)
@@ -61,12 +64,12 @@ func (a *App) BrowserProxyCleanupMissing(sourceId string, dryRun bool) (ProxyMis
 	if dryRun || result.Deletable == 0 {
 		return result, nil
 	}
-	if err := a.SaveBrowserProxies(remaining); err != nil {
+	if err := a.saveBrowserProxiesLocked(remaining); err != nil {
 		return result, fmt.Errorf("清理异常节点失败: %w", err)
 	}
 	result.Deleted = result.Deletable
 	logger.New("ProxySource").Info("订阅异常节点已清理",
-		logger.F("source_id", sourceId),
+		logger.F("source_id", sourceLogID(sourceId)),
 		logger.F("scanned", result.Scanned),
 		logger.F("deleted", result.Deleted),
 		logger.F("skipped", len(result.Skipped)),

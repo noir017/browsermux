@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"ant-chrome/backend/internal/logger"
+	"ant-chrome/backend/internal/proxy"
 )
 
 const (
@@ -123,11 +124,11 @@ func (s *proxySourceRefreshScheduler) refreshDueSources(now time.Time) {
 		if attemptAt, ok := s.nextAttempt(meta.SourceID); ok && now.Before(attemptAt) {
 			continue
 		}
-		if _, err := app.refreshProxySourceWithMeta(app.getLatestProxies(), meta, meta.SourceFetchProxy); err != nil {
+		if _, err := app.refreshProxySourceWithMeta(meta, meta.SourceFetchProxy); err != nil {
 			s.setNextAttempt(meta.SourceID, now.Add(proxySourceRefreshFailureRetry))
 			logger.New("ProxySource").Warn("订阅源定时刷新失败",
 				logger.F("source_id", meta.SourceID),
-				logger.F("source_url", meta.SourceURL),
+				logger.F("source_host", proxy.SubscriptionHost(meta.SourceURL)),
 				logger.F("retry_at", now.Add(proxySourceRefreshFailureRetry).Format(time.RFC3339)),
 				logger.F("error", err.Error()),
 			)

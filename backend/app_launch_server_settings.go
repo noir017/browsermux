@@ -58,7 +58,8 @@ func (a *App) restartLaunchServer(port int) error {
 	previousServer := a.launchServer
 	if previousServer != nil {
 		if err := previousServer.Stop(); err != nil {
-			return fmt.Errorf("停止 LaunchServer 失败: %w", err)
+			// 监听已经关掉了，这时返回会让接口一直停着。继续启动新服务，启动不了再恢复旧的。
+			log.Warn("停止旧 LaunchServer 时出错", logger.F("error", err.Error()))
 		}
 	}
 

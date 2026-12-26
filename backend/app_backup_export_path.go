@@ -36,6 +36,7 @@ func (a *App) backupExportPackageToPath(savePath string) (map[string]interface{}
 		a.backupEmitExportProgress(`error`, 100, fmt.Sprintf(`backup export failed: %v`, err))
 		return nil, err
 	}
+	a.muxNotifyExport(scope.Notes)
 
 	return map[string]interface{}{
 		`cancelled`:              false,
@@ -45,6 +46,7 @@ func (a *App) backupExportPackageToPath(savePath string) (map[string]interface{}
 		`fileCount`:              fileCount,
 		`portableSessionWarning`: `全量备份不会迁移跨电脑登录态；如需保留登录 Cookie，请选择实例备份并设置登录态迁移密码。`,
 		`message`:                `backup export complete`,
+		`notes`:                  scope.Notes,
 	}, nil
 }
 
@@ -68,7 +70,7 @@ func (a *App) backupExportProfilePackageToPath(savePath string, profileIDs []str
 	if len(portableSessionPasswords) > 0 {
 		portableSessionPassword = portableSessionPasswords[0]
 	}
-	fileCount, portableSessionProfileCount, err := a.writeProfilePackageWithPortableSessions(savePath, profiles, portableSessionPassword)
+	fileCount, portableSessionProfileCount, err := a.writeProfilePackageWithPortableSessions(savePath, profiles, portableSessionPassword, true)
 	if err != nil {
 		a.backupEmitExportProgress(`error`, 100, fmt.Sprintf(`实例备份失败: %v`, err))
 		return nil, err

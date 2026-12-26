@@ -110,6 +110,9 @@ func FetchIPHealthInfo(
 	}
 
 	result, err := parseIPHealthBody(body, cfg.Parser)
+	if err == nil {
+		err = requireIP(result)
+	}
 	if err != nil {
 		snippet := bodySnippet(body, 180)
 		meta["error"] = err.Error()

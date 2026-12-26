@@ -220,6 +220,60 @@ func TestNewCoreIsCheckedOnce(t *testing.T) {
 	}
 }
 
+// 系统 Chrome 自动更新、Cloak 自己下载新版时不会经过“保存内核”，启动实例时要发现版本变了并补测。
+func TestUpgradedKernelIsCheckedAfterStart(t *testing.T) {
+	root := t.TempDir()
+	coreDir := filepath.Join(root, "chrome", "cloak")
+	kerneltest.Install(t, filepath.Join(coreDir, "chromium-146.0.1"), "chrome", false)
+	app, profile := newKernelTestApp(t, "cloak", coreDir)
+	app.ctx = t.Context()
+	app.startupReady.Store(true)
+	startAndStop := func() {
+		t.Helper()
+		if _, err := app.BrowserInstanceStart(profile.ProfileId); err != nil {
+			t.Fatal(err)
+		}
+		app.backgroundTasks.Wait()
+		if _, err := app.BrowserInstanceStop(profile.ProfileId); err != nil {
+			t.Fatal(err)
+		}
+	}
+	checks := func(logPath string) (count int) {
+		for _, args := range kerneltest.Launches(t, logPath) {
+			if slices.Contains(args, "--fingerprint=20001") {
+				count++
+			}
+		}
+		return count
+	}
+
+	newLog := kerneltest.Install(t, filepath.Join(coreDir, "chromium-148.0.2"), "chrome", false)
+	for range 2 {
+		startAndStop()
+		if core := app.BrowserCoreCapabilityList()[0]; !core.Checked || core.Version != "148.0.2" {
+			t.Fatalf("启动后应当补测新版本: %+v", core)
+		}
+	}
+	if count := checks(newLog); count != 1 {
+		t.Errorf("同一版本只补测一次，实际 %d 次", count)
+	}
+
+	// 检测不出结果时不能每次启动实例都再开一次浏览器。
+	brokenDir := filepath.Join(coreDir, "chromium-150.0.3")
+	brokenLog := kerneltest.Install(t, brokenDir, "real", false)
+	script := "#!/bin/sh\ncase \"$*\" in *--headless*) echo check >> '" + brokenLog + ".checks'; exit 1;; esac\nexec '" + filepath.Join(brokenDir, "real") + "' \"$@\"\n"
+	if err := os.WriteFile(filepath.Join(brokenDir, "chrome"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	startAndStop()
+	first, _ := os.ReadFile(brokenLog + ".checks")
+	startAndStop()
+	second, _ := os.ReadFile(brokenLog + ".checks")
+	if len(first) == 0 || len(first) != len(second) {
+		t.Errorf("检测失败后应当只试一次: 第一次启动 %q，第二次后 %q", first, second)
+	}
+}
+
 func newKernelTestDB(t *testing.T, name string, cores ...browser.Core) (*database.DB, string) {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), name)

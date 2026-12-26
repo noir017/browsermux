@@ -61,6 +61,7 @@ func (a *App) BackupExportPackage() (map[string]interface{}, error) {
 		return nil, err
 	}
 	a.backupEmitExportProgress("done", 100, "导出完成")
+	a.muxNotifyExport(scope.Notes)
 
 	return map[string]interface{}{
 		"cancelled":              false,

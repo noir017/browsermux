@@ -75,8 +75,13 @@ func (a *App) muxStartWithPlan(input browserStartInput, plan *browserStartPlan) 
 		return profile, err
 	}
 	plan.chromeBinaryPath, plan.args, plan.processEnv = launch.Path, launch.Args, launch.Env
+	doubt, _ := a.muxFingerprintDoubt(spec, core)
+	plan.extensionWarning = joinBrowserStartWarnings(plan.extensionWarning, doubt)
 
 	profile, err = a.startBrowserProfileWithPlan(input, plan)
+	if err == nil {
+		a.muxCheckUpgradedCore(core)
+	}
 	if input.Silent && errors.Is(err, errSilentLaunchUnsupported) {
 		// 记下来，下次不用再启动失败一次才回退。
 		if saveErr := a.mux.capabilities.Observe(spec.ID, identity, kernel.CapExtensions, kernel.Result{
@@ -132,7 +137,8 @@ func (a *App) muxFingerprintReport(profileId string, core BrowserCore, found boo
 		return BrowserFingerprintCapabilityReport{}, false
 	}
 	spec := browser.KernelForCore(core)
-	if spec != nil && spec.Upstream() {
+	doubt, unsupported := a.muxFingerprintDoubt(spec, core)
+	if spec != nil && spec.Upstream() && doubt == "" {
 		return BrowserFingerprintCapabilityReport{}, false
 	}
 	args = normalizeNonEmptyStrings(args)
@@ -146,6 +152,13 @@ func (a *App) muxFingerprintReport(profileId string, core BrowserCore, found boo
 	}
 	report.ChromeVersion = a.browserMgr.GetChromeVersion(core.CorePath)
 	report.ChromeMajor = parseChromeMajor(report.ChromeVersion)
+	if spec.Upstream() {
+		plan := buildBrowserFingerprintLaunchPlan(profileId, args, report.ChromeVersion)
+		report.VersionStatus = fingerprintVersionStatus(report.ChromeVersion)
+		report.LaunchArgs, report.Rows, report.Warnings = plan.launchArgs, plan.rows, plan.warnings
+		muxAddFingerprintDoubt(&report, doubt, unsupported)
+		return report, true
+	}
 	if report.ChromeMajor > 0 {
 		report.VersionStatus = spec.ID
 	}
@@ -155,6 +168,7 @@ func (a *App) muxFingerprintReport(profileId string, core BrowserCore, found boo
 		report.Rows = append(report.Rows, BrowserFingerprintCapabilityRow(row))
 	}
 	report.Warnings = append(report.Warnings, plan.Warnings...)
+	muxAddFingerprintDoubt(&report, doubt, unsupported)
 	return report, true
 }
 
@@ -176,6 +190,14 @@ func (a *App) muxCapabilityTable(table *BrowserFingerprintCapabilityTable, profi
 		return false
 	}
 	spec := browser.KernelForCore(core)
+	warnings := []string{}
+	doubt, unsupported := a.muxFingerprintDoubt(spec, core)
+	if doubt != "" {
+		warnings = append(warnings, doubt)
+	}
+	if unsupported {
+		spec, _ = kernel.Default().Get(kernel.GenericChromium)
+	}
 	if spec != nil && spec.Upstream() {
 		return false
 	}
@@ -221,7 +243,7 @@ func (a *App) muxCapabilityTable(table *BrowserFingerprintCapabilityTable, profi
 		CurrentMajor:      major,
 		Versions:          []BrowserFingerprintCapabilityVersion{version},
 		Groups:            groups,
-		Warnings:          []string{},
+		Warnings:          warnings,
 	}
 	return true
 }

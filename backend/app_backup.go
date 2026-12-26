@@ -9,10 +9,14 @@ type BackupScope = backup.Scope
 type BackupManifest = backup.Manifest
 
 func (a *App) backupBuildScope() (backup.Scope, error) {
-	return backup.BuildScope(backup.BuildOptions{
+	scope, err := backup.BuildScope(backup.BuildOptions{
 		AppRoot: a.appStateRootAbs(),
 		Config:  a.config,
 	})
+	if err == nil {
+		err = a.muxAddProfileDirs(&scope)
+	}
+	return scope, err
 }
 
 // BackupGetScopeDefinition 返回当前环境下的备份范围定义（第一阶段：范围与包格式）。

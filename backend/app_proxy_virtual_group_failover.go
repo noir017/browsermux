@@ -2,6 +2,7 @@ package backend
 
 import (
 	"context"
+	"fmt"
 	"sort"
 	"strings"
 	"time"
@@ -50,7 +51,7 @@ func (a *App) scheduleVirtualGroupProxyFailure(profileID string, proxyID string,
 	}
 	connectorType = a.normalizeMemberStateConnectorType(connectorType)
 	if err := a.startBackgroundTask(func(ctx context.Context) {
-		a.handleVirtualGroupProxyFailure(profileID, proxyID, trigger, cause, connectorType)
+		_ = a.handleVirtualGroupProxyFailure(profileID, proxyID, trigger, cause, connectorType) // 原因已写日志
 	}); err != nil {
 		logger.New("VirtualGroup").Warn("提交虚拟分组故障切换任务失败",
 			logger.F("profile_id", profileID),
@@ -62,18 +63,21 @@ func (a *App) scheduleVirtualGroupProxyFailure(profileID string, proxyID string,
 
 // handleVirtualGroupProxyFailure 只在实例当前绑定的虚拟分组内做故障切换。
 // 非虚拟分组绑定、没有其他健康成员、处于冷却窗口时都直接跳过。
-func (a *App) handleVirtualGroupProxyFailure(profileID string, proxyID string, trigger string, cause error, connectorType string) {
+func (a *App) handleVirtualGroupProxyFailure(profileID string, proxyID string, trigger string, cause error, connectorType string) error {
 	log := logger.New("VirtualGroup")
+	byUser := trigger == failoverTriggerUser
 	// 节点确实挂了：无论实例是否在跑，都先降级，避免下一次启动再撞上它。
-	a.markProxyDegradedInAllGroups(proxyID, cause, connectorType)
+	if !byUser {
+		a.markProxyDegradedInAllGroups(proxyID, cause, connectorType)
+	}
 
 	group, ok := a.virtualGroupBoundToProfile(profileID)
 	if !ok {
-		return
+		return fmt.Errorf("实例没有绑定虚拟分组")
 	}
 	// 实例已停止时不重启，避免"故障切换"变成意外启动浏览器。用户平时使用的浏览器也不能自动关掉重开。
-	if !a.isProfileRunning(profileID) || a.muxIsNative(profileID) {
-		return
+	if !a.isProfileRunning(profileID) || !byUser && a.muxIsNative(profileID) {
+		return fmt.Errorf("实例没有在运行，或者是平时使用的浏览器")
 	}
 
 	proxies := a.getLatestProxies()
@@ -87,11 +91,11 @@ func (a *App) handleVirtualGroupProxyFailure(profileID string, proxyID string, t
 			logger.F("failed_proxy_id", proxyID),
 			logger.F("trigger", trigger),
 		)
-		return
+		return fmt.Errorf("虚拟分组「%s」没有其他可用节点", group.GroupName)
 	}
 
 	attempt, allowed := a.beginRuntimeFailover(profileID)
-	if !allowed {
+	if !allowed && !byUser {
 		log.Warn("虚拟分组故障切换被冷却或次数上限拦截",
 			logger.F("profile_id", profileID),
 			logger.F("group_id", group.GroupId),
@@ -100,7 +104,7 @@ func (a *App) handleVirtualGroupProxyFailure(profileID string, proxyID string, t
 			logger.F("max_attempts", a.runtimeFailoverMaxAttempts()),
 			logger.F("trigger", trigger),
 		)
-		return
+		return fmt.Errorf("切换太频繁，还在冷却")
 	}
 
 	requestedProxyID := strings.TrimSpace(next.ProxyId)
@@ -129,7 +133,7 @@ func (a *App) handleVirtualGroupProxyFailure(profileID string, proxyID string, t
 			logger.F("group_id", group.GroupId),
 			logger.F("error", err.Error()),
 		)
-		return
+		return fmt.Errorf("重启实例失败：%w", err)
 	}
 
 	// 重启路径可能因候选变化落到其他成员，事件必须上报实际生效的代理。
@@ -139,6 +143,9 @@ func (a *App) handleVirtualGroupProxyFailure(profileID string, proxyID string, t
 	}
 	a.emitRuntimeEvent("proxy:virtual-group:failover", map[string]interface{}{
 		"profileId":        profileID,
+		"profileName":      a.profileDisplayName(profileID),
+		"fromProxyName":    a.proxyDisplayName(proxyID),
+		"toProxyName":      a.proxyDisplayName(actualProxyID),
 		"groupId":          group.GroupId,
 		"groupName":        group.GroupName,
 		"fromProxyId":      proxyID,
@@ -148,6 +155,7 @@ func (a *App) handleVirtualGroupProxyFailure(profileID string, proxyID string, t
 		"attempt":          attempt,
 		"at":               time.Now().Format(time.RFC3339),
 	})
+	return nil
 }
 
 // isProfileRunning 实例当前是否在运行。
@@ -254,20 +262,6 @@ func (a *App) profileIDsUsingProxy(proxyID string) []string {
 	}
 	sort.Strings(ids)
 	return ids
-}
-
-// scheduleDegradedProxyFailover 在成员被判定降级后，为所有正在使用该代理的运行中实例调度故障切换。
-// 包含定时探测达阈值降级与手动测速强信号降级；与桥接死亡切换共用 handleVirtualGroupProxyFailure
-// 的冷却/次数保护，避免探测抖动引发实例反复重启。
-func (a *App) scheduleDegradedProxyFailover(proxyID string, trigger string, cause error, connectorType string) {
-	proxyID = strings.TrimSpace(proxyID)
-	if proxyID == "" || a == nil || a.config == nil || !a.config.ProxyCheck.IsRuntimeFailoverEnabled() {
-		return
-	}
-	connectorType = a.normalizeMemberStateConnectorType(connectorType)
-	for _, profileID := range a.profileIDsUsingProxy(proxyID) {
-		a.scheduleVirtualGroupProxyFailure(profileID, proxyID, trigger, cause, connectorType)
-	}
 }
 
 func firstVirtualGroupCandidateExcept(candidates []BrowserProxy, excludeProxyID string) *BrowserProxy {

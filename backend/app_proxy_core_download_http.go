@@ -1,6 +1,7 @@
 package backend
 
 import (
+	"ant-chrome/backend/internal/proxy"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -32,7 +33,7 @@ func proxyCoreHTTPClient(timeout time.Duration, proxyConfig string) (*http.Clien
 	if proxyConfig == "" || strings.EqualFold(proxyConfig, "direct://") {
 		return &http.Client{Timeout: timeout, Transport: proxyCoreDirectTransport()}, "直连", nil
 	}
-	u, err := url.Parse(proxyConfig)
+	u, err := proxy.ParseProxyURL(proxyConfig)
 	if err != nil {
 		return nil, "", fmt.Errorf("代理地址解析失败: %w", err)
 	}

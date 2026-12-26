@@ -16,6 +16,9 @@ var managedLaunchArgSpecs = []managedLaunchArgSpec{
 	{prefix: "--remote-debugging-address", takesValue: true},
 	{prefix: "--remote-debugging-pipe", takesValue: false},
 	{prefix: "--proxy-server", takesValue: true},
+	{prefix: "--no-proxy-server", takesValue: false},
+	{prefix: "--proxy-pac-url", takesValue: true},
+	{prefix: "--proxy-auto-detect", takesValue: false},
 	{prefix: "--load-extension", takesValue: true},
 	{prefix: "--disable-extensions-except", takesValue: true},
 	{prefix: "--restore-last-session", takesValue: false},
@@ -33,6 +36,14 @@ func sanitizeManagedLaunchArgs(args []string) ([]string, []string) {
 		arg := strings.TrimSpace(args[i])
 		if arg == "" {
 			continue
+		}
+
+		arg, limited := limitProxyBypass(arg)
+		if limited {
+			removed = appendUniqueString(removed, proxyBypassListSwitch)
+			if arg == "" {
+				continue
+			}
 		}
 
 		spec, matched := matchManagedLaunchArg(arg)
@@ -54,6 +65,7 @@ func sanitizeManagedLaunchArgs(args []string) ([]string, []string) {
 }
 
 func matchManagedLaunchArg(arg string) (managedLaunchArgSpec, bool) {
+	arg = normalizeSwitchPrefix(arg)
 	for _, spec := range managedLaunchArgSpecs {
 		if strings.EqualFold(arg, spec.prefix) || strings.HasPrefix(strings.ToLower(arg), strings.ToLower(spec.prefix)+"=") {
 			return spec, true

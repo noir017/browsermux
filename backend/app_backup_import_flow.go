@@ -15,9 +15,13 @@ func (a *App) backupImportFromPathLocked(zipPath string) (map[string]interface{}
 		return nil, err
 	}
 	defer os.RemoveAll(extractRoot)
+	if ok, err := a.muxConfirmImportClose(); err != nil || !ok {
+		return a.muxImportCancelled(err)
+	}
 	if err := a.backupStopRuntimeForMaintenance(); err != nil {
 		return nil, fmt.Errorf("停止运行时失败，已中止备份导入: %w", err)
 	}
+	defer a.muxRecoverNative()
 	runtimeStopped := true
 	defer func() {
 		if runtimeStopped {
@@ -84,6 +88,7 @@ func (a *App) backupImportFromPathLocked(zipPath string) (map[string]interface{}
 
 	a.backupEmitImportProgress("importing", 86, "正在同步文件数据...")
 	a.backupImportFileTreesWithRollback(payloadRoot, incomingCfg, manifest, stats, issueTracker.RecordIssue, rollback, importMappings)
+	a.muxImportProfileDirs(payloadRoot, manifest, importMappings, stats, issueTracker.RecordIssue, rollback)
 
 	a.backupEmitImportProgress("importing", 92, "正在修复插件迁移路径...")
 	repairIssues, err := a.backupRepairExtensionPathsAfterImport()
@@ -146,6 +151,7 @@ func (a *App) backupImportFromPathLocked(zipPath string) (map[string]interface{}
 		message = fmt.Sprintf("导入完成（部分成功）：成功 %d 个模块，异常 %d 个模块", successCount, failedCount)
 	}
 	a.backupEmitImportProgress("done", 100, message)
+	a.muxNotify("备份已导入", stats.Notes)
 
 	return map[string]interface{}{
 		"cancelled":        false,
@@ -159,5 +165,6 @@ func (a *App) backupImportFromPathLocked(zipPath string) (map[string]interface{}
 		"componentFailed":  failedCount,
 		"failedComponents": issueTracker.FailedComponents(),
 		"message":          message,
+		"notes":            stats.Notes,
 	}, nil
 }

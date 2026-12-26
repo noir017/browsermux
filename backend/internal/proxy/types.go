@@ -15,6 +15,7 @@ type XrayBridge struct {
 	Running    bool
 	LastError  string
 	RefCount   int
+	Lease      uint64
 	LastUsedAt time.Time
 	Stopping   bool
 	Restarting bool

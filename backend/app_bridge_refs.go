@@ -23,6 +23,7 @@ type profileProxyBridgeRef struct {
 	Key           string
 	ProxyID       string
 	ConnectorType string
+	Lease         uint64 // 连接器那次启动的编号，释放时带回
 }
 
 func (ref profileProxyBridgeRef) valid() bool {
@@ -85,19 +86,19 @@ func (a *App) releaseProxyBridgeRef(ref profileProxyBridgeRef) {
 	switch ref.Engine {
 	case profileProxyBridgeEngineXray:
 		if a.xrayMgr != nil {
-			a.xrayMgr.ReleaseBridge(ref.Key)
+			a.xrayMgr.ReleaseBridge(ref.Key, ref.Lease)
 		}
 	case profileProxyBridgeEngineSingBox:
 		if a.singboxMgr != nil {
-			a.singboxMgr.ReleaseBridge(ref.Key)
+			a.singboxMgr.ReleaseBridge(ref.Key, ref.Lease)
 		}
 	case profileProxyBridgeEngineMihomo:
 		if a.clashMgr != nil {
-			a.clashMgr.ReleaseNodeBridge(ref.Key)
+			a.clashMgr.ReleaseNodeBridge(ref.Key, ref.Lease)
 		}
 	case profileProxyBridgeEngineMieru:
 		if a.mieruMgr != nil {
-			a.mieruMgr.ReleaseBridge(ref.Key)
+			a.mieruMgr.ReleaseBridge(ref.Key, ref.Lease)
 		}
 	}
 }

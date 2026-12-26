@@ -330,12 +330,12 @@ export function BrowserListPage() {
     requestProfileExport([profile.profileId])
   }
 
-  const executeProfileExport = async (password: string) => {
+  const executeProfileExport = async (password: string, includeProxyCredentials = false) => {
     if (pendingProfileExportIds.length === 0) return
     setProfilePackageBusy(true)
     setPortableSessionPasswordError('')
     try {
-      const result = await exportBrowserProfilePackage(pendingProfileExportIds, password)
+      const result = await exportBrowserProfilePackage(pendingProfileExportIds, password, includeProxyCredentials)
       if (result.cancelled) return
       setPortableSessionPasswordMode(null)
       setPendingProfileExportIds([])
@@ -442,9 +442,9 @@ export function BrowserListPage() {
     setProfilePackageBusy(false)
   }
 
-  const confirmPortableSessionPassword = (password: string) => {
+  const confirmPortableSessionPassword = (password: string, includeProxyCredentials: boolean) => {
     if (portableSessionPasswordMode === 'export') {
-      void executeProfileExport(password)
+      void executeProfileExport(password, includeProxyCredentials)
       return
     }
     if (portableSessionPasswordMode === 'import' && pendingProfileImport) {

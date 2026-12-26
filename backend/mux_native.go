@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
-	"path/filepath"
+	goruntime "runtime"
 	"strings"
 	"time"
 
@@ -252,6 +252,7 @@ func (a *App) muxStartNative(input browserStartInput, profile *BrowserProfile, s
 	cmd := exec.Command(path, args...)
 	cmd.Env = env
 	cmd.Dir, _ = os.UserHomeDir()
+	native.Detach(cmd)
 	fail := func(err error) (*BrowserProfile, error) {
 		err = fmt.Errorf("实例启动失败：%w", err)
 		profile.LastError = err.Error()
@@ -268,13 +269,14 @@ func (a *App) muxStartNative(input browserStartInput, profile *BrowserProfile, s
 	monitor.Start()
 	select {
 	case <-monitor.Done():
-		return fail(fmt.Errorf("%s 打开后马上退出了，可能已经在后台运行", item.Name))
+		return fail(nativeExitError(item, monitor.Result()))
 	case <-time.After(muxNativeSettle):
 	}
 	a.markProfileLastLaunchArgsLocked(profile, args)
-	a.markProfileRunningLocked(profile.ProfileId, profile, cmd, cmd.Process.Pid, 0, false, "")
+	a.markProfileRunningLocked(profile.ProfileId, profile, cmd, cmd.Process.Pid, 0, false, profile.ProxyBindError)
 	a.setBrowserProcessMonitorLocked(profile.ProfileId, monitor)
 	a.bindProfileProxyBridge(profile.ProfileId, bridge)
+	a.muxSaveNativeRun(profile, item, launch)
 	logger.New("Browser").Info("打开本机浏览器", logger.F("profile_id", profile.ProfileId), logger.F("browser", item.ID), logger.F("pid", cmd.Process.Pid), logger.F("proxy", launch.ProxyServer))
 	a.emitBrowserInstanceStarted(profile, false)
 	go a.waitBrowserProcess(profile.ProfileId, monitor)
@@ -300,7 +302,7 @@ func (a *App) muxCheckNativeStart(input browserStartInput, profile *BrowserProfi
 		return item, err
 	}
 	if nativeInUse(item, profile) {
-		return item, fmt.Errorf("%s 已经开着（也可能关掉窗口后还在后台运行），请直接使用，或者先退出它再从这里打开", item.Name)
+		return item, nativeInUseError(item, goruntime.GOOS)
 	}
 	if len(input.ExtraLaunchArgs) > 0 {
 		logger.New("Browser").Warn("原生模式忽略额外的启动参数", logger.F("profile_id", profile.ProfileId), logger.F("args", input.ExtraLaunchArgs))
@@ -326,31 +328,11 @@ func nativeProfileUsesProxy(profile *BrowserProfile) bool {
 		return value == "" || strings.EqualFold(value, direct)
 	}
 	return !isDirect(profile.ProxyId, temporaryDirectProxyID) || !isDirect(profile.ProxyConfig, "direct://") ||
-		strings.TrimSpace(profile.ProxyGroupName) != ""
+		strings.TrimSpace(profile.ProxyGroupName) != "" ||
+		strings.TrimSpace(profile.ProxyBindError) != "" // 选过的代理被删除了，还没有重新选择
 }
 
-// muxStartControlledNative 打开时带上调试端口，之后的等待就绪和状态管理与普通实例相同。
-func (a *App) muxStartControlledNative(input browserStartInput, profile *BrowserProfile, item native.Browser, launch native.Launch, bridge profileProxyBridgeRef) (*BrowserProfile, error) {
-	port, err := nextAvailablePort()
-	if err != nil {
-		err = fmt.Errorf("实例启动失败：分配调试端口失败：%w", err)
-		profile.LastError = err.Error()
-		return profile, err
-	}
-	placeholder := a.browserMgr.ResolveUserDataDir(profile)
-	launch.DebugPort, launch.OtherConfigDir = port, filepath.Join(placeholder, "native")
-	path, args, env := item.Build(launch)
-	readyTimeout, stableWindow := a.browserStartTimingSettings()
-	attempts := browserStartAttemptCount()
-	return a.startBrowserProfileWithPlan(input, &browserStartPlan{
-		profile: profile, chromeBinaryPath: path, processEnv: env, userDataDir: placeholder, args: args,
-		assignedDebugPort: port, startReadyTimeout: readyTimeout, startStableWindow: stableWindow,
-		maxStartAttempts: attempts, totalReadyTimeout: time.Duration(attempts) * readyTimeout,
-		effectiveProxy: launch.ProxyServer, acquiredProxyBridge: bridge,
-	})
-}
-
-// muxOpenNativeWindow 在已经打开的本机浏览器里打开网址，由浏览器自己转交给现有窗口。
+// muxOpenNativeWindow 在已经打开的本机浏览器里打开网址。
 func (a *App) muxOpenNativeWindow(profile *browser.Profile, urls []string) (handled bool, err error) {
 	settings, ok, err := a.muxNativeProfile(profile.ProfileId)
 	if err != nil || !ok {
@@ -360,19 +342,11 @@ func (a *App) muxOpenNativeWindow(profile *browser.Profile, urls []string) (hand
 	if err != nil {
 		return true, err
 	}
-	// 浏览器如果恰好已经退出，这里会重新打开它，所以要带上同样的代理，不能变成直连。
 	proxyServer := ""
 	for _, arg := range profile.LastLaunchArgs {
 		if value, ok := strings.CutPrefix(arg, "--proxy-server="); ok {
 			proxyServer = value
 		}
 	}
-	path, args, env := item.Build(native.Launch{UserDir: settings.UserDir, URLs: urls, ProxyServer: proxyServer})
-	cmd := exec.Command(path, args...)
-	cmd.Env = env
-	if err := cmd.Start(); err != nil {
-		return true, fmt.Errorf("%s", describeChromeProcessStartError(path, err))
-	}
-	go func() { _ = cmd.Wait() }()
-	return true, nil
+	return true, openNativeURLs(item, native.Launch{UserDir: settings.UserDir, ProxyServer: proxyServer}, urls)
 }

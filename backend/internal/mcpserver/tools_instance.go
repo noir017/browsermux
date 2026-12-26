@@ -110,10 +110,10 @@ func toRuntimeState(p *browser.Profile) RuntimeState {
 	}
 }
 
-func registerInstanceTools(srv *mcp.Server, p InstanceProvider) {
+func registerInstanceTools(srv *mcp.Server, p InstanceProvider, targets *sessionTargets) {
 	registerInstanceQueryTools(srv, p)
 	registerInstanceWriteTools(srv, p)
-	registerRuntimeTools(srv, p)
+	registerRuntimeTools(srv, p, targets)
 }
 
 // ---------------------------------------------------------------------------
@@ -232,9 +232,9 @@ func matchesKeyword(item browser.Profile, keyword string) bool {
 // 需要调整时应通过 GUI 或直接改配置。
 type InstanceConfig struct {
 	ProfileName   string   `json:"profileName" jsonschema:"实例名称"`
-	UserDataDir   string   `json:"userDataDir,omitempty" jsonschema:"用户数据目录，相对路径基于数据根目录；留空自动生成"`
+	UserDataDir   string   `json:"userDataDir,omitempty" jsonschema:"用户数据目录，相对路径基于数据根目录，不能和其他实例重复或互相包含；创建时留空自动生成，更新时留空继续用原来的目录"`
 	CoreID        string   `json:"coreId,omitempty" jsonschema:"浏览器内核 ID，留空使用默认内核"`
-	ProxyID       string   `json:"proxyId,omitempty" jsonschema:"绑定的代理节点 ID"`
+	ProxyID       string   `json:"proxyId,omitempty" jsonschema:"绑定的代理节点 ID；更新使用动态代理或本地代理的实例时留空，保持原来的代理方式"`
 	GroupID       string   `json:"groupId,omitempty" jsonschema:"所属分组 ID"`
 	Tags          []string `json:"tags,omitempty" jsonschema:"标签"`
 	Keywords      []string `json:"keywords,omitempty" jsonschema:"检索关键字"`
@@ -254,6 +254,25 @@ func (c InstanceConfig) toProfileInput() browser.ProfileInput {
 	}
 }
 
+// inheritHiddenFields 把 InstanceConfig 里没有的字段从现有实例带过来，否则整体替换会把它们清空。
+func inheritHiddenFields(input *browser.ProfileInput, current *browser.Profile) {
+	input.FingerprintArgs = current.FingerprintArgs
+	input.LaunchArgs = current.LaunchArgs
+	input.RestoreLastSession = current.RestoreLastSession
+
+	// 动态代理、本地代理和只填了地址的固定代理都没有节点 ID：没有另选节点就保持原样。
+	// 原来绑了节点却没给的，不替用户决定，由下层报错。
+	mode := browser.NormalizeProxyMode(current.ProxyMode)
+	boundToNode := mode == browser.ProxyModeFixed && current.ProxyId != ""
+	otherNode := input.ProxyId != "" && input.ProxyId != current.ProxyId
+	if boundToNode || otherNode {
+		return
+	}
+	input.ProxyMode = mode
+	input.ProxyConfig = current.ProxyConfig
+	input.ProxyGroupName = current.ProxyGroupName
+}
+
 type createInstanceInput struct {
 	Config     InstanceConfig `json:"config" jsonschema:"实例配置"`
 	LaunchCode string         `json:"launchCode,omitempty" jsonschema:"自定义快捷启动码，留空自动分配"`
@@ -265,7 +284,7 @@ type createInstanceOutput struct {
 
 type updateInstanceInput struct {
 	Selector   Selector       `json:"selector" jsonschema:"要更新的实例"`
-	Config     InstanceConfig `json:"config" jsonschema:"新的实例配置。注意这是整体替换，未填写的字段会被清空"`
+	Config     InstanceConfig `json:"config" jsonschema:"新的实例配置。注意这是整体替换，未填写的字段会被清空，用户数据目录除外；这里没有列出的配置（指纹参数、启动参数、代理模式等）保持不变"`
 	LaunchCode string         `json:"launchCode,omitempty" jsonschema:"自定义快捷启动码，留空保持不变"`
 }
 
@@ -305,7 +324,9 @@ func registerInstanceWriteTools(srv *mcp.Server, p InstanceProvider) {
 			return toolError(err), createInstanceOutput{}, nil
 		}
 
-		profile, launchCode, err := p.UpdateProfile(target.ProfileId, in.Config.toProfileInput(), strings.TrimSpace(in.LaunchCode))
+		input := in.Config.toProfileInput()
+		inheritHiddenFields(&input, target)
+		profile, launchCode, err := p.UpdateProfile(target.ProfileId, input, strings.TrimSpace(in.LaunchCode))
 		if err != nil {
 			return toolError(err), createInstanceOutput{}, nil
 		}
@@ -359,7 +380,7 @@ type runtimeSessionInput struct {
 
 type runtimeSessionOutput struct {
 	Ready   bool         `json:"ready" jsonschema:"为 true 时才可以使用 cdpUrl 接管浏览器"`
-	CDPURL  string       `json:"cdpUrl,omitempty" jsonschema:"统一 CDP 入口地址，交给浏览器自动化工具使用"`
+	CDPURL  string       `json:"cdpUrl,omitempty" jsonschema:"该实例自己的 CDP 入口地址，交给浏览器自动化工具使用"`
 	Runtime RuntimeState `json:"runtime"`
 	Hint    string       `json:"hint,omitempty" jsonschema:"未就绪时的后续建议"`
 }
@@ -385,14 +406,16 @@ type activeSessionOutput struct {
 	Active  bool         `json:"active"`
 	CDPURL  string       `json:"cdpUrl,omitempty"`
 	Runtime RuntimeState `json:"runtime,omitzero"`
+	// PageProfileID 为空时页面工具用的就是统一入口上的实例。
+	PageProfileID string `json:"pageProfileId,omitempty" jsonschema:"省略 selector 的页面工具会操作这个实例；没有这一项时就是 runtime 里的实例"`
 }
 
-func registerRuntimeTools(srv *mcp.Server, p InstanceProvider) {
+func registerRuntimeTools(srv *mcp.Server, p InstanceProvider, targets *sessionTargets) {
 	mcp.AddTool(srv, &mcp.Tool{
 		Name:        "ant_instance_start",
 		Description: "启动实例但不等待调试端口就绪。如果接下来要用 CDP 接管浏览器，请改用 ant_runtime_session。",
 		Annotations: mutating("启动实例"),
-	}, func(_ context.Context, _ *mcp.CallToolRequest, in startInstanceInput) (*mcp.CallToolResult, startInstanceOutput, error) {
+	}, func(_ context.Context, req *mcp.CallToolRequest, in startInstanceInput) (*mcp.CallToolResult, startInstanceOutput, error) {
 		profile, launchCode, err := p.StartProfile(in.Selector.toLaunchSelector(), launchcode.LaunchRequestParams{
 			StartURLs:            in.StartURLs,
 			SkipDefaultStartURLs: in.SkipDefaultStartURLs,
@@ -403,6 +426,7 @@ func registerRuntimeTools(srv *mcp.Server, p InstanceProvider) {
 		}
 
 		state := toRuntimeState(profile)
+		targets.use(req, state.ProfileID, true)
 		if state.LaunchCode == "" {
 			state.LaunchCode = launchCode
 		}
@@ -411,11 +435,11 @@ func registerRuntimeTools(srv *mcp.Server, p InstanceProvider) {
 
 	mcp.AddTool(srv, &mcp.Tool{
 		Name: "ant_runtime_session",
-		Description: "启动实例并等待其可被 CDP 接管，返回统一 CDP 入口地址。" +
+		Description: "启动实例并等待其可被 CDP 接管，返回该实例自己的 CDP 入口地址。" +
 			"这是把浏览器交给自动化工具前的推荐入口。等待超时不算失败，会返回 ready=false，可稍后重试。" +
-			"注意同一时刻只有一个实例挂在统一入口上。",
+			"之后本会话省略 selector 的页面工具都作用于它，别的客户端切换实例不影响；原生模式的实例除外，每次都要指定。",
 		Annotations: mutating("接管实例会话"),
-	}, func(_ context.Context, _ *mcp.CallToolRequest, in runtimeSessionInput) (*mcp.CallToolResult, runtimeSessionOutput, error) {
+	}, func(_ context.Context, req *mcp.CallToolRequest, in runtimeSessionInput) (*mcp.CallToolResult, runtimeSessionOutput, error) {
 		session, err := p.OpenRuntimeSession(
 			in.Selector.toLaunchSelector(),
 			launchcode.LaunchRequestParams{
@@ -433,6 +457,7 @@ func registerRuntimeTools(srv *mcp.Server, p InstanceProvider) {
 			CDPURL:  session.CDPURL,
 			Runtime: toRuntimeState(session.Profile),
 		}
+		targets.use(req, out.Runtime.ProfileID, true)
 		if !session.Ready {
 			out.Hint = "浏览器已启动但调试端口尚未就绪，请稍后重试本工具，或用 ant_runtime_status 观察状态。"
 		}
@@ -458,20 +483,23 @@ func registerRuntimeTools(srv *mcp.Server, p InstanceProvider) {
 
 	mcp.AddTool(srv, &mcp.Tool{
 		Name:        "ant_runtime_active",
-		Description: "查询当前挂在统一 CDP 入口上的实例。切换接管目标前建议先确认这里。",
+		Description: "查询当前挂在统一 CDP 入口上的实例，以及本会话省略 selector 时会操作哪个实例。",
 		Annotations: readOnly("查询活动会话"),
-	}, func(_ context.Context, _ *mcp.CallToolRequest, _ struct{}) (*mcp.CallToolResult, activeSessionOutput, error) {
+	}, func(_ context.Context, req *mcp.CallToolRequest, _ struct{}) (*mcp.CallToolResult, activeSessionOutput, error) {
 		session, err := p.ActiveRuntimeSession()
 		if err != nil {
 			return toolError(err), activeSessionOutput{}, nil
 		}
+		// 查不到时留空，操作页面时会给出具体原因。
+		current, _ := targets.current(req.Session.ID())
 		if session == nil {
-			return nil, activeSessionOutput{Active: false}, nil
+			return nil, activeSessionOutput{Active: false, PageProfileID: current}, nil
 		}
 		return nil, activeSessionOutput{
-			Active:  true,
-			CDPURL:  session.CDPURL,
-			Runtime: toRuntimeState(session.Profile),
+			Active:        true,
+			CDPURL:        session.CDPURL,
+			Runtime:       toRuntimeState(session.Profile),
+			PageProfileID: current,
 		}, nil
 	})
 
@@ -479,7 +507,7 @@ func registerRuntimeTools(srv *mcp.Server, p InstanceProvider) {
 		Name:        "ant_instance_stop",
 		Description: "停止运行中的实例。这会关闭真实的浏览器进程。",
 		Annotations: destructive("停止实例"),
-	}, func(_ context.Context, _ *mcp.CallToolRequest, in stopInstanceInput) (*mcp.CallToolResult, stopInstanceOutput, error) {
+	}, func(_ context.Context, req *mcp.CallToolRequest, in stopInstanceInput) (*mcp.CallToolResult, stopInstanceOutput, error) {
 		target, err := p.FindProfile(in.Selector.toLaunchSelector())
 		if err != nil {
 			return toolError(err), stopInstanceOutput{}, nil
@@ -489,6 +517,7 @@ func registerRuntimeTools(srv *mcp.Server, p InstanceProvider) {
 		if err != nil {
 			return toolError(err), stopInstanceOutput{}, nil
 		}
+		targets.forget(req, target.ProfileId)
 		return nil, stopInstanceOutput{Stopped: true, Runtime: toRuntimeState(profile)}, nil
 	})
 }

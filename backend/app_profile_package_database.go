@@ -29,6 +29,7 @@ type ProfilePackageDatabase struct {
 	Groups                   []ProfilePackageDatabaseGroup             `json:"groups"`
 	Cores                    []ProfilePackageDatabaseCore              `json:"cores"`
 	Proxies                  []ProfilePackageDatabaseProxy             `json:"proxies"`
+	ProxyRefs                []PackageProxyRef                         `json:"proxyRefs,omitempty"` // 没有带配置的代理
 	ProxyVirtualGroups       []browser.ProxyVirtualGroup               `json:"proxyVirtualGroups,omitempty"`
 	Extensions               []browser.Extension                       `json:"extensions"`
 	ExtensionArtifacts       []ProfilePackageDatabaseExtensionArtifact `json:"extensionArtifacts,omitempty"`
@@ -684,7 +685,10 @@ func (a *App) restoreProfilePackageDatabase(snapshot ProfilePackageDatabase, pre
 	if err != nil {
 		return err
 	}
-	virtualGroupMappings, err := restoreProfilePackageProxyVirtualGroups(tx, snapshot.ProxyVirtualGroups, proxyMappings, snapshot.Proxies, warnings)
+	if err := matchPackageProxyRefs(tx, snapshot.ProxyRefs, proxyMappings, proxyValues, warnings); err != nil {
+		return err
+	}
+	virtualGroupMappings, err := restoreProfilePackageProxyVirtualGroups(tx, snapshot.ProxyVirtualGroups, proxyMappings, snapshot.Proxies, warnings, packageProxyRefsAsProxies(snapshot.ProxyRefs)...)
 	if err != nil {
 		return err
 	}
@@ -736,13 +740,16 @@ func (a *App) restoreProfilePackageDatabase(snapshot ProfilePackageDatabase, pre
 						profile.ProxyBindName = value.ProxyName
 					}
 				}
-			} else {
+			} else if !clearUnmatchedPackageProxy(snapshot.ProxyRefs, profile, warnings) {
 				// 不在导入时清空绑定：清空后启动会因「代理 ID 与配置双空」被拒绝，
 				// 早期版本还会直接落到直连。保留原绑定，由用户在启动前显式重选。
 				appendProfilePackageWarning(warnings, fmt.Sprintf("实例「%s」的代理记录未随实例包导入，已保留原代理绑定（proxyId=%s），启动前请确认代理可用", profile.ProfileName, originalProxyID))
 			}
 		}
 		if err := insertProfilePackageProfile(tx, *profile); err != nil {
+			return err
+		}
+		if err := savePackageBindError(tx, *profile); err != nil {
 			return err
 		}
 	}
@@ -1206,7 +1213,7 @@ func (a *App) restoreProfilePackageProxies(tx *sql.Tx, source []ProfilePackageDa
 	return mappings, values, nil
 }
 
-func restoreProfilePackageProxyVirtualGroups(tx *sql.Tx, source []browser.ProxyVirtualGroup, proxyMappings map[string]string, sourceProxies []ProfilePackageDatabaseProxy, warnings *[]string) (map[string]string, error) {
+func restoreProfilePackageProxyVirtualGroups(tx *sql.Tx, source []browser.ProxyVirtualGroup, proxyMappings map[string]string, sourceProxies []ProfilePackageDatabaseProxy, warnings *[]string, refs ...browser.Proxy) (map[string]string, error) {
 	mappings := make(map[string]string, len(source))
 	if len(source) == 0 {
 		return mappings, nil
@@ -1239,7 +1246,7 @@ func restoreProfilePackageProxyVirtualGroups(tx *sql.Tx, source []browser.ProxyV
 		return nil, err
 	}
 
-	legacyProxies := make([]browser.Proxy, 0, len(sourceProxies))
+	legacyProxies := append(make([]browser.Proxy, 0, len(sourceProxies)+len(refs)), refs...)
 	for _, item := range sourceProxies {
 		legacyProxies = append(legacyProxies, item.Proxy)
 	}

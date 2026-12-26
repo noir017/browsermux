@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { toast } from '../../../../shared/components'
 import type { BrowserProxy } from '../../types'
 import { fetchClashImportFromURL, setSourceIgnoredProxyNames } from '../../api'
+import { showSubscriptionFetched } from '../../../../mux/proxy/subscription'
 import {
   CHAIN_QUICK_IMPORT_TEMPLATE,
   DIRECT_QUICK_IMPORT_TEMPLATE,
@@ -175,7 +176,7 @@ export function useProxyImportFlow({
         setImportGroupName(result.suggestedGroup.trim())
       }
 
-      toast.success(`URL 获取成功，检测到 ${Math.max(0, Number(result?.proxyCount || 0))} 个代理`)
+      showSubscriptionFetched(result)
     } catch (error: any) {
       setImportResolvedUrl('')
       toast.error(error?.message || 'URL 获取失败')

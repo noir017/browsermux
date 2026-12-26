@@ -60,7 +60,7 @@ func (db *DB) BackupTo(backupDir, prefix string) (string, error) {
 	if _, err := db.conn.Exec(`VACUUM INTO ?`, path); err != nil {
 		return "", fmt.Errorf("数据库备份失败: %w", err)
 	}
-	pruneBackups(backupDir)
+	pruneBackups(backupDir, path)
 	return path, nil
 }
 
@@ -339,29 +339,4 @@ func (db *DB) applyReconcileStmts(stmts []string) error {
 		}
 	}
 	return tx.Commit()
-}
-
-const reconcileBackupKeep = 5
-
-// pruneBackups 轮换删除旧备份（文件名含时间戳，字典序即时间序），保留最近 reconcileBackupKeep 份。
-func pruneBackups(backupDir string) {
-	entries, err := os.ReadDir(backupDir)
-	if err != nil {
-		return
-	}
-	var files []string
-	for _, entry := range entries {
-		if entry.IsDir() {
-			continue
-		}
-		name := entry.Name()
-		if strings.HasPrefix(name, "app-") && strings.HasSuffix(name, ".db") {
-			files = append(files, name)
-		}
-	}
-	sort.Strings(files)
-	for len(files) > reconcileBackupKeep {
-		_ = os.Remove(filepath.Join(backupDir, files[0]))
-		files = files[1:]
-	}
 }

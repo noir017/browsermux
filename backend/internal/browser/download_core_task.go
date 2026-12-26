@@ -2,7 +2,6 @@ package browser
 
 import (
 	"context"
-	"fmt"
 	"net/http"
 	"net/url"
 	"os"
@@ -127,7 +126,7 @@ func (m *Manager) downloadAndExtractCore(ctx context.Context, coreInput CoreInpu
 			if proxyURL, pErr := url.Parse(proxyConfig); pErr == nil {
 				transport.Proxy = http.ProxyURL(proxyURL)
 			} else {
-				sendEvent("error", 0, "代理地址解析失败: "+pErr.Error())
+				sendEvent("error", 0, "代理地址格式不对，账号或密码里有特殊字符时要先转义")
 				return
 			}
 		}
@@ -187,8 +186,8 @@ func (m *Manager) downloadAndExtractCore(ctx context.Context, coreInput CoreInpu
 		return
 	}
 
-	if !m.ValidateCorePath(tempExtractDir).Valid {
-		sendEvent("error", 0, fmt.Sprintf("解压后未找到当前平台可用的浏览器可执行文件（当前平台 %s，候选：%s），请检查压缩包内容！", CoreExecutablePlatform(), strings.Join(CoreExecutableCandidates(), ", ")))
+	if err := m.muxValidateDownloaded(coreInput.CoreId, tempExtractDir); err != nil {
+		sendEvent("error", 0, err.Error())
 		return
 	}
 

@@ -27,7 +27,7 @@ func (e *browserStartupExitError) Detail() string {
 	lines := strings.Split(strings.TrimSpace(e.stderrTail), "\n")
 	for i := len(lines) - 1; i >= 0; i-- {
 		line := strings.TrimSpace(lines[i])
-		if line != "" {
+		if line != "" && !muxIsExitNoise(line) {
 			return line
 		}
 	}

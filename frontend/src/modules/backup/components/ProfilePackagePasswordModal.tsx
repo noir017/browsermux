@@ -9,8 +9,10 @@ interface ProfilePackagePasswordModalProps {
   mode: ProfilePackagePasswordMode
   busy?: boolean
   error?: string
+  /** 导出时代理账号怎么处理：option 由用户勾选，默认不带；always 是备份，总是带上 */
+  proxyCredentials?: 'option' | 'always'
   onClose: () => void
-  onConfirm: (password: string) => void
+  onConfirm: (password: string, includeProxyCredentials: boolean) => void
   onSkip?: () => void
 }
 
@@ -21,6 +23,7 @@ export function ProfilePackagePasswordModal({
   mode,
   busy = false,
   error = '',
+  proxyCredentials = 'option',
   onClose,
   onConfirm,
   onSkip,
@@ -28,12 +31,14 @@ export function ProfilePackagePasswordModal({
   const [password, setPassword] = useState('')
   const [confirmation, setConfirmation] = useState('')
   const [validationError, setValidationError] = useState('')
+  const [includeProxies, setIncludeProxies] = useState(false)
 
   useEffect(() => {
     if (!open) {
       setPassword('')
       setConfirmation('')
       setValidationError('')
+      setIncludeProxies(false)
     }
   }, [open])
 
@@ -48,7 +53,7 @@ export function ProfilePackagePasswordModal({
       return
     }
     setValidationError('')
-    onConfirm(password)
+    onConfirm(password, includeProxies)
   }
 
   const activeError = validationError || error
@@ -74,7 +79,7 @@ export function ProfilePackagePasswordModal({
         <p className="text-sm leading-6 text-[var(--color-text-secondary)]">
           {isExport
             ? '应用会读取当前实例中已解密的 Cookie，并使用此密码加密后写入实例包。密码不会写入备份。'
-            : '请输入导出时设置的密码，恢复实例 Cookie。密码错误或实例包损坏时不会继续导入。'}
+            : '请输入导出时设置的密码，恢复实例 Cookie 和代理账号。密码错误或实例包损坏时不会继续导入。'}
         </p>
         <FormItem label="迁移密码" required hint="至少 8 个字符，导入时必须使用同一密码。">
           <Input
@@ -104,6 +109,28 @@ export function ProfilePackagePasswordModal({
               disabled={busy}
             />
           </FormItem>
+        )}
+        {isExport && proxyCredentials === 'option' && (
+          <label className="flex cursor-pointer items-start gap-2 text-sm leading-6 text-[var(--color-text-primary)]">
+            <input
+              type="checkbox"
+              className="mt-1.5"
+              checked={includeProxies}
+              onChange={event => setIncludeProxies(event.target.checked)}
+              disabled={busy}
+            />
+            <span>
+              带上代理账号密码和订阅地址，用同一个密码加密
+              <span className="block text-xs leading-5 text-[var(--color-text-muted)]">
+                不勾选或跳过时只带代理名称，导入后按名称匹配本机的代理，匹配不到要重新选择。
+              </span>
+            </span>
+          </label>
+        )}
+        {isExport && proxyCredentials === 'always' && (
+          <p className="text-xs leading-5 text-[var(--color-warning)]">
+            实例备份包含代理账号密码和订阅地址。设置密码会一起加密；跳过时是明文，不要发给别人。
+          </p>
         )}
         <p className="text-xs leading-5 text-[var(--color-text-muted)]">
           {isExport

@@ -112,6 +112,9 @@ func (a *App) startBrowserInstanceWithInput(input browserStartInput) (*BrowserPr
 	if !a.browserInstanceStartAllowed() {
 		return nil, errBrowserStartRuntimeStopped
 	}
+	if err := a.muxCheckStartAllowed(); err != nil {
+		return nil, err
+	}
 
 	profile, handled, err := a.resolveBrowserStartProfile(input)
 	if err != nil || handled {

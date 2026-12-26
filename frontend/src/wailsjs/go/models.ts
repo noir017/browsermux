@@ -578,6 +578,8 @@ export namespace backend {
 	    checked: boolean;
 	    checkedAt: string;
 	    results: BrowserCoreCapabilityOf[];
+	    fingerprintNote: string;
+	    suggestKernel: string;
 	
 	    static createFrom(source: any = {}) {
 	        return new BrowserCoreCapabilities(source);
@@ -591,6 +593,8 @@ export namespace backend {
 	        this.checked = source["checked"];
 	        this.checkedAt = source["checkedAt"];
 	        this.results = this.convertValues(source["results"], BrowserCoreCapabilityOf);
+	        this.fingerprintNote = source["fingerprintNote"];
+	        this.suggestKernel = source["suggestKernel"];
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
@@ -1057,6 +1061,58 @@ export namespace backend {
 	        this.partitionKey = source["partitionKey"];
 	    }
 	}
+	export class DataDirPlan {
+	    from: string;
+	    to: string;
+	    instances: number;
+	    bytes: number;
+	    moveBlocked: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new DataDirPlan(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.from = source["from"];
+	        this.to = source["to"];
+	        this.instances = source["instances"];
+	        this.bytes = source["bytes"];
+	        this.moveBlocked = source["moveBlocked"];
+	    }
+	}
+	export class DataDirResult {
+	    moved: number;
+	    oldRoot: string;
+	    stay: string[];
+	
+	    static createFrom(source: any = {}) {
+	        return new DataDirResult(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.moved = source["moved"];
+	        this.oldRoot = source["oldRoot"];
+	        this.stay = source["stay"];
+	    }
+	}
+	export class DatabaseReplacedNotice {
+	    path: string;
+	    current: string;
+	    replacedAt: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new DatabaseReplacedNotice(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.path = source["path"];
+	        this.current = source["current"];
+	        this.replacedAt = source["replacedAt"];
+	    }
+	}
 	export class NativeBrowserUser {
 	    dir: string;
 	    name: string;
@@ -1166,6 +1222,7 @@ export namespace backend {
 	}
 	export class ProfilePackageExportOptions {
 	    portableSessionPassword?: string;
+	    includeProxyCredentials?: boolean;
 	
 	    static createFrom(source: any = {}) {
 	        return new ProfilePackageExportOptions(source);
@@ -1174,6 +1231,7 @@ export namespace backend {
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.portableSessionPassword = source["portableSessionPassword"];
+	        this.includeProxyCredentials = source["includeProxyCredentials"];
 	    }
 	}
 	export class ProfilePackageExportResult {
@@ -1765,6 +1823,7 @@ export namespace backend {
 	    pairs?: ProxyRefreshPair[];
 	    markedMissing: number;
 	    total: number;
+	    skipped: number;
 	
 	    static createFrom(source: any = {}) {
 	        return new ProxySourceRefreshResult(source);
@@ -1782,6 +1841,7 @@ export namespace backend {
 	        this.pairs = this.convertValues(source["pairs"], ProxyRefreshPair);
 	        this.markedMissing = source["markedMissing"];
 	        this.total = source["total"];
+	        this.skipped = source["skipped"];
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
@@ -2054,6 +2114,7 @@ export namespace backup {
 	    createdAt: string;
 	    app: ManifestAppInfo;
 	    entries: ManifestEntry[];
+	    profileDirs?: Record<string, string>;
 	
 	    static createFrom(source: any = {}) {
 	        return new Manifest(source);
@@ -2066,6 +2127,7 @@ export namespace backup {
 	        this.createdAt = source["createdAt"];
 	        this.app = this.convertValues(source["app"], ManifestAppInfo);
 	        this.entries = this.convertValues(source["entries"], ManifestEntry);
+	        this.profileDirs = source["profileDirs"];
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
@@ -2121,6 +2183,8 @@ export namespace backup {
 	    manifestVersion: number;
 	    appRoot: string;
 	    entries: ScopeEntry[];
+	    profileDirs?: Record<string, string>;
+	    notes?: string[];
 	
 	    static createFrom(source: any = {}) {
 	        return new Scope(source);
@@ -2132,6 +2196,8 @@ export namespace backup {
 	        this.manifestVersion = source["manifestVersion"];
 	        this.appRoot = source["appRoot"];
 	        this.entries = this.convertValues(source["entries"], ScopeEntry);
+	        this.profileDirs = source["profileDirs"];
+	        this.notes = source["notes"];
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {

@@ -2,7 +2,6 @@ package proxy
 
 import (
 	"fmt"
-	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -164,7 +163,7 @@ func durationSeconds(value interface{}) int {
 }
 
 func parseStandardProxy(src string, proxyType string, tls bool) (map[string]any, error) {
-	parsed, err := url.Parse(src)
+	parsed, err := ParseProxyURL(src)
 	if err != nil {
 		return nil, fmt.Errorf("代理地址解析失败: %w", err)
 	}

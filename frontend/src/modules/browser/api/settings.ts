@@ -1,3 +1,4 @@
+import { settleDataRoot } from '../../../mux/dataDir/ask'
 import type { BrowserSettings } from '../types'
 import { createDefaultBrowserSettings, getBindings } from './runtime'
 
@@ -12,6 +13,7 @@ export async function fetchBrowserSettings(): Promise<BrowserSettings> {
 export async function saveBrowserSettings(settings: BrowserSettings): Promise<boolean> {
   const bindings: any = await getBindings()
   if (bindings?.SaveBrowserSettings) {
+    await settleDataRoot(settings.userDataRoot)
     await bindings.SaveBrowserSettings(settings)
     return true
   }

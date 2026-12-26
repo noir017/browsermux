@@ -196,7 +196,8 @@ func BuildManifest(scope Scope, appName, appVersion string, createdAt time.Time)
 			Name:    name,
 			Version: version,
 		},
-		Entries: entries,
+		Entries:     entries,
+		ProfileDirs: scope.ProfileDirs,
 	}
 }
 

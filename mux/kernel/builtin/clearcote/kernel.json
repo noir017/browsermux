@@ -27,6 +27,7 @@
   ],
   "fingerprint": {
     "mode": "rules",
+    "marker": "fingerprint-platform",
     "expect": {
       "deviceMemory": [
         "--fingerprint-device-memory"
@@ -85,7 +86,7 @@
       {"name": "--fingerprint-locale", "label": "语言", "action": "rename", "to": "--lang"},
       {"name": "--disable-spoofing", "label": "排除伪装", "action": "drop", "hint": "GPU 请用 --disable-gpu-fingerprint，噪声请用 --disable-fingerprint-noise"},
       {"name": "--fingerprint-noise", "label": "噪声总开关", "action": "drop", "hint": "噪声由 --fingerprint 种子决定，要关闭请用 --disable-fingerprint-noise"},
-      {"name": "--fingerprinting-canvas-image-data-noise", "label": "Canvas ImageData", "action": "drop", "hint": "噪声由 --fingerprint 种子决定，要关闭请用 --disable-fingerprint-noise"},
+      {"name": "--fingerprinting-canvas-image-data-noise", "label": "Canvas ImageData", "action": "drop", "hint": "噪声已经由 --fingerprint 种子决定。实测 151 认识这个参数，会再叠加一层噪声，传过去会改变已有实例的画布指纹，所以不传"},
       {"name": "--fingerprinting-client-rects-noise", "label": "ClientRects", "action": "drop", "hint": "噪声由 --fingerprint 种子决定，要关闭请用 --disable-fingerprint-noise"},
       {"name": "--fingerprinting-canvas-measuretext-noise", "label": "Canvas MeasureText", "action": "drop", "hint": "噪声由 --fingerprint 种子决定，要关闭请用 --disable-fingerprint-noise"},
       {"name": "--fingerprint-canvas-noise", "label": "Canvas ImageData", "action": "drop", "hint": "噪声由 --fingerprint 种子决定，要关闭请用 --disable-fingerprint-noise"},

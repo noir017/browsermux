@@ -22,6 +22,7 @@ type ProxyTestResult struct {
 	TestedAt      string `json:"testedAt"`
 	fingerprint   string
 	connectorType string
+	offline       bool // 可能是本机没网，不算节点故障
 }
 
 func buildProxyTestResult(result proxy.TestResult) ProxyTestResult {

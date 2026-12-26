@@ -242,6 +242,7 @@ func (s *backupScheduler) execute(openList config.OpenListChannelConfig) {
 
 	remoteName, _ := result["remoteName"].(string)
 	s.recordSuccess(remoteName)
+	s.muxRecordNotes(result)
 }
 
 func (s *backupScheduler) recordSuccess(remoteName string) {

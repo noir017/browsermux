@@ -22,6 +22,7 @@ type MCPConfig struct {
 	// AllowedHosts 列出经转发访问时允许的 Host 主机名（端口不参与比对）。
 	// 应用只监听 127.0.0.1，经 relay / 端口转发进来的请求 Host 是对外地址，
 	// 默认会被 DNS rebinding 防护拒绝；在这里列出对外地址即可放行。
+	// 对 /mcp、/api/* 和 CDP 入口都有效，与 MCP 开没开无关。
 	AllowedHosts []string `yaml:"allowed_hosts,omitempty" json:"allowedHosts"`
 }
 

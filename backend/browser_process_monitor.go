@@ -151,7 +151,7 @@ func shouldIgnoreBrowserStderrReadError(err error) bool {
 }
 
 func (m *browserProcessMonitor) waitForExit() {
-	err := m.cmd.Wait()
+	err := muxWaitBrowser(m.cmd, m.stderr, m.stderrDone)
 	<-m.stderrDone
 
 	m.mu.Lock()

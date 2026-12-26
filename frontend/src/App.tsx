@@ -6,6 +6,11 @@ import { MODAL_EXIT_DURATION_MS, ToastContainer, Modal, Button, Loading, toast }
 import { AlertCircle } from "lucide-react";
 import { AppRoutes } from "./routes/AppRoutes";
 import { lazyNamed } from "./routes/lazyNamed";
+import { DataDirModal } from "./mux/dataDir/DataDirModal";
+import { NotesModal } from "./mux/notes/NotesModal";
+import { AskModal } from "./mux/notes/AskModal";
+import { DatabaseReplacedModal } from "./mux/database/DatabaseReplacedModal";
+import { ProxyNotices } from "./mux/proxy/ProxyNotices";
 import { useNotificationStore } from "./store/notificationStore";
 import { useBackupStore } from "./store/backupStore";
 import { installWailsOperationLogger } from "./utils/wailsOperationLogger";
@@ -19,6 +24,8 @@ import {
   WindowHide,
   WindowMinimise,
 } from "./wailsjs/runtime/runtime";
+
+import { NativeQuitNotice, NativeStopConfirm } from "./mux/native";
 
 const QuickLaunchModal = lazyNamed(
   () => import("./modules/browser/components/QuickLaunchModal"),
@@ -288,6 +295,7 @@ function CloseConfirmModal() {
             可仅退出应用，或连同浏览器一起关闭。
           </p>
         )}
+        <NativeQuitNotice open={open} />
 
         <div
           className={`w-full ${importInProgress ? "flex gap-3" : "flex flex-col gap-2"}`}
@@ -382,8 +390,14 @@ function App() {
             <AppRoutes />
           </Suspense>
         </Layout>
+        <NativeStopConfirm />
         <ToastContainer />
         <CloseConfirmModal />
+        <DatabaseReplacedModal />
+        <DataDirModal />
+        <NotesModal />
+        <AskModal />
+        <ProxyNotices />
         <Suspense fallback={null}>
           {quickLaunchOpen ? (
             <QuickLaunchModal

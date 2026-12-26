@@ -775,6 +775,10 @@ export function BackupHistoryTable({
       }
 
       result = await restoreLocalSystemConfig(restorePath)
+      if (result.cancelled) {
+        toast.info('已取消恢复')
+        return
+      }
       if (result.requiresProfileImportConfirmation && result.profileImportPreview) {
         setProfileImportItem(item)
         setProfileImportPreview(result.profileImportPreview)

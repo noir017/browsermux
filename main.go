@@ -348,6 +348,13 @@ func main() {
 				},
 				OnQuit: func() {
 					lifecycle.Log(appRoot, "tray.quit", nil)
+					if len(app.NativeClosedOnQuit()) > 0 {
+						// 会关掉用户平时使用的浏览器，先显示窗口问一下。
+						runtime.WindowShow(wailsCtx)
+						runtime.WindowUnminimise(wailsCtx)
+						app.shouldBlockClose(wailsCtx)
+						return
+					}
 					app.ForceQuit()
 				},
 				OnExit: func() {

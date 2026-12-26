@@ -20,12 +20,13 @@ type ProxySourceRefreshResult struct {
 	SourceURL       string             `json:"sourceUrl"`
 	Fetched         int                `json:"fetched"`         // 订阅解析出的节点数（已过滤忽略名单）
 	NameMatched     int                `json:"nameMatched"`     // 按名称匹配沿用旧 ID
-	CountryMatched  int                `json:"countryMatched"`  // 名称匹配不上时按同国家替换
-	EndpointMatched int                `json:"endpointMatched"` // 名称匹配不上但端点相同（服务器:端口:协议）= 改名节点，自动对齐
+	CountryMatched  int                `json:"countryMatched"`  // 名称匹配不上时按同国家替换（没有被实例绑定的才替换）
+	EndpointMatched int                `json:"endpointMatched"` // 名称匹配不上但地址和身份参数相同 = 改名节点，自动对齐
 	Added           int                `json:"added"`           // 全新节点
 	Pairs           []ProxyRefreshPair `json:"pairs,omitempty"` // 本次刷新的对齐明细（旧名→新名+匹配方式）
 	MarkedMissing   int                `json:"markedMissing"`   // 名称/国家都匹配不上，标记为异常的旧节点
 	Total           int                `json:"total"`           // 该源最终保留的节点数
+	Skipped         int                `json:"skipped"`         // 格式不支持、没有导入的节点数
 }
 
 // ProxyRefreshPair 一次刷新中的对齐明细：旧节点名 → 新节点名及匹配方式。
@@ -33,29 +34,6 @@ type ProxyRefreshPair struct {
 	OldName string `json:"oldName"`
 	NewName string `json:"newName"`
 	Match   string `json:"match"` // name / endpoint / country
-}
-
-// clashNodeEndpoint 提取节点配置的端点标识 server:port:type（同端点视为同一台服务器的改名节点）。
-func clashNodeEndpoint(configText string) string {
-	parsed, ok := parseClashPayload(configText)
-	if !ok {
-		return ""
-	}
-	arr, ok := parsed.([]interface{})
-	if !ok || len(arr) != 1 {
-		return ""
-	}
-	item := toStringMap(arr[0])
-	if item == nil {
-		return ""
-	}
-	server := strings.TrimSpace(fmt.Sprint(item["server"]))
-	port := strings.TrimSpace(fmt.Sprint(item["port"]))
-	typ := strings.ToLower(strings.TrimSpace(fmt.Sprint(item["type"])))
-	if server == "" || port == "" || typ == "" || server == "<nil>" || port == "<nil>" || typ == "<nil>" {
-		return ""
-	}
-	return server + ":" + port + ":" + typ
 }
 
 // proxySourceMeta 从代理行聚合出的订阅源元数据。
@@ -69,6 +47,8 @@ type proxySourceMeta struct {
 	IntervalM        int
 	LastRefreshAt    string
 	SourceFetchProxy string
+	// BoundProxyIDs 是被实例绑定的代理（键为小写 ID），这些节点消失后不按国家顶替。
+	BoundProxyIDs map[string]string
 }
 
 // clashNode 订阅解析出的单个节点：原始名称 + 字段集。
@@ -419,10 +399,11 @@ type refreshedSourcePlan struct {
 	result ProxySourceRefreshResult
 }
 
-// buildRefreshedProxyPool 纯函数：按"名称 → 同国家 → 标记异常"三级规则把订阅节点合并进代理池。
+// buildRefreshedProxyPool 纯函数：按"名称 → 同一节点改名 → 同国家 → 标记异常"的规则把订阅节点合并进代理池。
 //
 //   - 名称匹配：沿用旧 proxyId（实例绑定/虚拟分组/测速结果全部无损延续），更新配置；
-//   - 同国家匹配：名称对不上时，用同源同国家的新节点顶替旧节点的 proxyId，实例自动切到新节点；
+//   - 改名：名称对不上、但地址和身份参数都相同，算同一个节点；
+//   - 同国家匹配：以上都对不上时，用同源同国家的新节点顶替旧节点的 proxyId；被实例绑定的节点不顶替；
 //   - 都匹配不上：旧节点保留在池内（实例绑定不动），仅标记 SourceMissing 异常；
 //   - 订阅里的全新节点正常新增。
 func buildRefreshedProxyPool(
@@ -447,6 +428,8 @@ func buildRefreshedProxyPool(
 		}
 	}
 
+	ignoredInfo := planInfoKeys(ignoredNames)
+
 	type nodePlan struct {
 		node      clashNode
 		finalName string
@@ -461,6 +444,9 @@ func buildRefreshedProxyPool(
 		}
 		if count := ignored[finalName]; count > 0 {
 			ignored[finalName] = count - 1
+			continue
+		}
+		if ignoredInfo[planInfoKey(finalName)] {
 			continue
 		}
 		configText, err := clashNodeConfigYAML(node)
@@ -488,6 +474,17 @@ func buildRefreshedProxyPool(
 	entriesByOld := make(map[int]BrowserProxy, len(oldIndexes))
 	fresh := make([]int, 0, len(plans)) // 无主新节点的 plans 下标
 
+	// 重名时先把配置完全一致的配好，剩下的再按顺序配。
+	exact := make(map[int]int, len(plans))
+	for pi := range plans {
+		for _, oi := range nameBuckets[strings.ToLower(plans[pi].finalName)] {
+			if !claimed[oi] && clashConfigMatchesNode(pool[oi].ProxyConfig, plans[pi].node) {
+				exact[pi], claimed[oi] = oi, true
+				break
+			}
+		}
+	}
+
 	// 第一级：名称匹配（先要求配置也一致，再按出现顺序 FIFO）。
 	for pi := range plans {
 		plan := &plans[pi]
@@ -497,12 +494,9 @@ func buildRefreshedProxyPool(
 				candidates = append(candidates, oi)
 			}
 		}
-		chosen := -1
-		for _, oi := range candidates {
-			if clashConfigMatchesNode(pool[oi].ProxyConfig, plan.node) {
-				chosen = oi
-				break
-			}
+		chosen, matched := exact[pi]
+		if !matched {
+			chosen = -1
 		}
 		if chosen < 0 && len(candidates) > 0 {
 			chosen = candidates[0]
@@ -529,29 +523,21 @@ func buildRefreshedProxyPool(
 		result.Pairs = append(result.Pairs, ProxyRefreshPair{OldName: pool[chosen].ProxyName, NewName: plan.finalName, Match: "name"})
 	}
 
-	// 第二级：端点匹配（server:port:type 相同 = 同一台服务器改了名），沿用旧 ID 并更新名字/配置。
+	// 第二级：同一个节点改了名，沿用旧 ID 并更新名字/配置。
+	unclaimed := make([]int, 0, len(oldIndexes))
+	for _, oi := range oldIndexes {
+		if !claimed[oi] {
+			unclaimed = append(unclaimed, oi)
+		}
+	}
+	renamed := matchRenamedProxyNodes(unclaimed, func(oi int) string { return pool[oi].ProxyConfig }, fresh, func(pi int) string { return plans[pi].config })
 	freshUsed := make(map[int]bool, len(fresh))
 	for _, oi := range oldIndexes {
-		if claimed[oi] {
+		pick, ok := renamed[oi]
+		if !ok {
 			continue
 		}
-		rowEndpoint := clashNodeEndpoint(pool[oi].ProxyConfig)
-		if rowEndpoint == "" {
-			continue
-		}
-		pick := -1
-		for _, pi := range fresh {
-			if freshUsed[pi] {
-				continue
-			}
-			if clashNodeEndpoint(plans[pi].config) == rowEndpoint {
-				pick = pi
-				break
-			}
-		}
-		if pick < 0 {
-			continue
-		}
+		claimed[oi] = true
 		freshUsed[pick] = true
 		plan := &plans[pick]
 		plan.oldIndex = oi
@@ -573,7 +559,7 @@ func buildRefreshedProxyPool(
 
 	// 第三级：同国家匹配（1:1，按列表顺序配对）。
 	for _, oi := range oldIndexes {
-		if claimed[oi] {
+		if _, bound := meta.BoundProxyIDs[strings.ToLower(strings.TrimSpace(pool[oi].ProxyId))]; bound || claimed[oi] {
 			continue
 		}
 		countryCode := resolveProxyRowCountryCode(pool[oi])
@@ -698,7 +684,7 @@ func (a *App) BrowserProxyRefreshSource(sourceId string, fetchProxyId string) (P
 	if meta == nil {
 		return ProxySourceRefreshResult{}, fmt.Errorf("订阅源不存在：%s", sourceId)
 	}
-	return a.refreshProxySourceWithMeta(pool, *meta, fetchProxyId)
+	return a.refreshProxySourceWithMeta(*meta, fetchProxyId)
 }
 
 // BrowserProxyUpdateSourceConfig 更新订阅源的自动更新开关/间隔/拉取代理。
@@ -725,6 +711,8 @@ func (a *App) BrowserProxyUpdateSourceConfig(sourceId string, autoRefresh bool, 
 
 	a.proxySourceRefreshMu.Lock()
 	defer a.proxySourceRefreshMu.Unlock()
+	a.mux.proxyPoolMu.Lock()
+	defer a.mux.proxyPoolMu.Unlock()
 
 	pool := a.getLatestProxies()
 	if fetchProxyId != "" {
@@ -766,11 +754,11 @@ func (a *App) BrowserProxyUpdateSourceConfig(sourceId string, autoRefresh bool, 
 	if changed == 0 {
 		return nil
 	}
-	if err := a.SaveBrowserProxies(pool); err != nil {
+	if err := a.saveBrowserProxiesLocked(pool); err != nil {
 		return fmt.Errorf("保存订阅源配置失败: %w", err)
 	}
 	logger.New("ProxySource").Info("订阅源配置已更新",
-		logger.F("source_id", sourceId),
+		logger.F("source_id", sourceLogID(sourceId)),
 		logger.F("auto_refresh", autoRefresh),
 		logger.F("interval_m", intervalM),
 		logger.F("fetch_proxy_id", fetchProxyId),
@@ -784,7 +772,7 @@ func rowConfigMatchesSourceId(row BrowserProxy, sourceId string) bool {
 	return trimmed != "" && strings.TrimSpace(row.SourceURL) == trimmed
 }
 
-func (a *App) refreshProxySourceWithMeta(pool []BrowserProxy, meta proxySourceMeta, fetchProxyID string) (ProxySourceRefreshResult, error) {
+func (a *App) refreshProxySourceWithMeta(meta proxySourceMeta, fetchProxyID string) (ProxySourceRefreshResult, error) {
 	// 手动刷新未指定代理时回退到导入时持久化的拉取代理；
 	// 订阅地址常被墙，直连拉取会让"导入可用、之后刷新永远失败"。
 	fetchProxyID = strings.TrimSpace(fetchProxyID)
@@ -803,7 +791,6 @@ func (a *App) refreshProxySourceWithMeta(pool []BrowserProxy, meta proxySourceMe
 		return ProxySourceRefreshResult{}, err
 	}
 	content, _ := fetched["content"].(string)
-	applyFetchedSubscriptionDNS(&meta, fetched)
 	payload, ok := parseClashPayload(content)
 	if !ok {
 		parseErr := fmt.Errorf("订阅内容不是有效的 Clash YAML")
@@ -816,9 +803,26 @@ func (a *App) refreshProxySourceWithMeta(pool []BrowserProxy, meta proxySourceMe
 		a.markProxySourceRefreshFailed(meta, emptyErr)
 		return ProxySourceRefreshResult{}, emptyErr
 	}
+	skipped := skippedNodes(payload)
+	if err := checkSkippedNodes(skipped, len(nodes), a.activeSourceNodeCount(meta)); err != nil {
+		a.markProxySourceRefreshFailed(meta, err)
+		return ProxySourceRefreshResult{}, err
+	}
 
+	// 拉取要几秒，这期间代理池可能改过，所以现在才读取，并且一直锁到保存完。
+	a.mux.proxyPoolMu.Lock()
+	defer a.mux.proxyPoolMu.Unlock()
+	pool := a.getLatestProxies()
+	fetchedURL := meta.SourceURL
+	if meta, ok = findProxySourceMeta(pool, proxySourceMetaKey(meta)); !ok || meta.SourceURL != fetchedURL {
+		return ProxySourceRefreshResult{}, fmt.Errorf("订阅在刷新期间已经删除或改了地址，这次结果没有保存")
+	}
+	applyFetchedSubscriptionDNS(&meta, fetched)
+	boundProfiles := a.proxyBoundProfiles()
+	meta.BoundProxyIDs = a.proxyBoundIDs(boundProfiles)
 	plan := buildRefreshedProxyPool(pool, meta, nodes, a.proxySourceIgnoredNames(meta.SourceID), generateUUID, time.Now())
-	if err := a.SaveBrowserProxies(plan.merged); err != nil {
+	plan.result.Skipped = skippedNodeCount(skipped)
+	if err := a.saveBrowserProxiesLocked(plan.merged); err != nil {
 		return plan.result, err
 	}
 	// 需求②：把本次刷新的对齐明细落盘（每源保留最近 3 条）。
@@ -835,7 +839,7 @@ func (a *App) refreshProxySourceWithMeta(pool []BrowserProxy, meta proxySourceMe
 	})
 	logger.New("ProxySource").Info("订阅源刷新完成",
 		logger.F("source_id", meta.SourceID),
-		logger.F("source_url", meta.SourceURL),
+		logger.F("source_host", proxy.SubscriptionHost(meta.SourceURL)),
 		logger.F("fetch_proxy_id", fetchProxyID),
 		logger.F("fetched", plan.result.Fetched),
 		logger.F("name_matched", plan.result.NameMatched),
@@ -854,6 +858,7 @@ func (a *App) refreshProxySourceWithMeta(pool []BrowserProxy, meta proxySourceMe
 		"added":          plan.result.Added,
 		"markedMissing":  plan.result.MarkedMissing,
 		"total":          plan.result.Total,
+		"profileNotices": proxyRefreshNotices(boundProfiles, pool, plan.merged),
 		"at":             time.Now().Format(time.RFC3339),
 	})
 	return plan.result, nil
@@ -882,6 +887,8 @@ func (a *App) markProxySourceRefreshFailed(meta proxySourceMeta, refreshErr erro
 		return
 	}
 	metaKey := proxySourceMetaKey(meta)
+	a.mux.proxyPoolMu.Lock()
+	defer a.mux.proxyPoolMu.Unlock()
 	pool := a.getLatestProxies()
 	changed := false
 	for index, row := range pool {
@@ -898,7 +905,7 @@ func (a *App) markProxySourceRefreshFailed(meta proxySourceMeta, refreshErr erro
 	if !changed {
 		return
 	}
-	if err := a.SaveBrowserProxies(pool); err != nil {
+	if err := a.saveBrowserProxiesLocked(pool); err != nil {
 		logger.New("ProxySource").Warn("订阅刷新失败记录写入失败",
 			logger.F("source_id", meta.SourceID),
 			logger.F("error", err.Error()),
@@ -955,6 +962,9 @@ func (a *App) appendSourceAlignRecord(sourceId string, record config.SourceAlign
 	if a == nil || a.config == nil {
 		return
 	}
+	// 改 map 和保存必须在同一个写锁里，原因同 BrowserProxySetSourceIgnoredNames。
+	unlock := config.LockConfigWrite()
+	defer unlock()
 	if a.config.Browser.AlignRecords == nil {
 		a.config.Browser.AlignRecords = map[string][]config.SourceAlignRecord{}
 	}
@@ -963,7 +973,7 @@ func (a *App) appendSourceAlignRecord(sourceId string, record config.SourceAlign
 		records = records[:maxSourceAlignRecords]
 	}
 	a.config.Browser.AlignRecords[sourceId] = records
-	if err := a.config.Save(a.resolveAppPath("config.yaml")); err != nil {
+	if err := a.config.SaveLocked(a.resolveAppPath("config.yaml")); err != nil {
 		logger.New("ProxySource").Warn("对齐记录写入失败", logger.F("error", err.Error()))
 	}
 }
@@ -974,9 +984,7 @@ func (a *App) BrowserProxyAlignRecords(sourceId string) []config.SourceAlignReco
 	if a == nil || a.config == nil || sourceId == "" {
 		return []config.SourceAlignRecord{}
 	}
-	records := a.config.Browser.AlignRecords[sourceId]
-	if records == nil {
-		return []config.SourceAlignRecord{}
-	}
-	return records
+	unlock := config.LockConfigWrite()
+	defer unlock()
+	return append([]config.SourceAlignRecord{}, a.config.Browser.AlignRecords[sourceId]...)
 }

@@ -70,7 +70,7 @@ func (a *App) backupStopRuntimeForMaintenance() error {
 			if profile == nil && cmd == nil {
 				continue
 			}
-			if cmd == nil && profile == nil {
+			if (cmd == nil && profile == nil) || a.muxStaysOpen(profileID) {
 				continue
 			}
 			if profile != nil && !browserProfileHasRuntime(a, profile, cmd) && cmd == nil && !profile.Running && profile.Pid <= 0 && profile.DebugPort <= 0 && profile.WindowMarkerCode == "" {

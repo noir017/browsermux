@@ -3,7 +3,6 @@ package proxy
 import (
 	"encoding/json"
 	"fmt"
-	"net/url"
 	"strconv"
 	"strings"
 )
@@ -75,7 +74,7 @@ func buildOutboundVmess(node string) (map[string]interface{}, error) {
 }
 
 func buildOutboundVless(node string) (map[string]interface{}, error) {
-	u, err := url.Parse(node)
+	u, err := ParseProxyURL(node)
 	if err != nil {
 		return nil, fmt.Errorf("vless 解析失败: %v", err)
 	}
@@ -175,7 +174,7 @@ func buildOutboundHysteria2(node string) (map[string]interface{}, error) {
 
 // buildOutboundTrojan 解析 trojan:// URI 格式
 func buildOutboundTrojan(node string) (map[string]interface{}, error) {
-	u, err := url.Parse(node)
+	u, err := ParseProxyURL(node)
 	if err != nil {
 		return nil, fmt.Errorf("trojan 解析失败: %v", err)
 	}
@@ -249,7 +248,7 @@ func buildOutboundSS(node string) (map[string]interface{}, error) {
 	var port int
 
 	if strings.Contains(raw, "@") {
-		u, err := url.Parse("ss://" + raw)
+		u, err := ParseProxyURL("ss://" + raw)
 		if err != nil {
 			return nil, fmt.Errorf("ss 解析失败: %v", err)
 		}

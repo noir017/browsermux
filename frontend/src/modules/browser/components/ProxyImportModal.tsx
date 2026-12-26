@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Button, toast } from '../../../shared/components'
 import type { TableColumn } from '../../../shared/components/Table'
 import { fetchClashImportFromURL, saveBrowserProxies } from '../api'
+import { showSubscriptionFetched } from '../../../mux/proxy/subscription'
 import { selectUsableProxies, useProxySpeedStore } from '../proxySpeedStore'
 import { DIRECT_QUICK_IMPORT_TEMPLATE, buildDirectImportCandidatesFromText, parseDirectImportText } from '../pages/proxyPool/helpers'
 import {
@@ -122,7 +123,7 @@ export function ProxyImportModal({
         setImportGroupName(result.suggestedGroup.trim())
       }
 
-      toast.success(`URL 获取成功，检测到 ${Math.max(0, Number(result?.proxyCount || 0))} 个代理`)
+      showSubscriptionFetched(result)
     } catch (error: any) {
       setImportResolvedUrl('')
       toast.error(error?.message || 'URL 获取失败')

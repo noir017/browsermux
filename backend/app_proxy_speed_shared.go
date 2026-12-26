@@ -80,6 +80,9 @@ func (a *App) testSharedProxySpeedWithOptions(proxyID string, forceRefresh bool,
 	item := buildProxyTestResult(a.testProxySpeedWithConnector(proxyID, proxies, connectorType, speedConfig))
 	item.TestedAt = time.Now().Format(time.RFC3339)
 	item.connectorType = connectorType
+	if a.holdProbeFailure(&item, speedConfig) {
+		return item
+	}
 	if err := a.persistProxySpeedResult(item); err != nil {
 		// 网络测速结果是真实的，持久化失败不应翻转 Ok，避免把存储故障伪装成“测速全部失败”。
 		logger.New("SpeedTest").Warn("测速结果保存失败",

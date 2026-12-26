@@ -36,6 +36,9 @@ func (a *App) SaveBrowserSettings(settings BrowserSettings) error {
 	if customDNS != "" && !proxy.HasUsableDNS(customDNS) {
 		return fmt.Errorf("自定义桥接 DNS 未包含可用地址，请填写 IP、DoH/DoT 地址或完整 dns: YAML")
 	}
+	if err := a.muxCheckDataRoot(settings.UserDataRoot); err != nil {
+		return err
+	}
 	previousConnectorType := config.NormalizeBrowserConnectorType(a.config.Browser.DefaultConnectorType)
 	a.config.Browser.UserDataRoot = strings.TrimSpace(settings.UserDataRoot)
 	a.config.Browser.DefaultFingerprintArgs = append([]string{}, settings.DefaultFingerprintArgs...)
@@ -203,8 +206,8 @@ func (a *App) importLocalBrowserCoreArchive(archivePath string) (*BrowserCore, e
 		return nil, fmt.Errorf("解压失败: %w", err)
 	}
 	a.emitBrowserCoreImportProgress("validating", 90, "正在校验内核可执行文件...")
-	if _, _, ok := browser.FindCoreExecutable(tempExtractDir); !ok {
-		err := fmt.Errorf("所选归档不是当前平台可用的内核包：当前平台 %s，未找到浏览器可执行文件（候选：%s）", browser.CoreExecutablePlatform(), strings.Join(browser.CoreExecutableCandidates(), ", "))
+	if _, _, ok := browser.FindAnyCoreExecutable(tempExtractDir); !ok {
+		err := fmt.Errorf("所选归档不是当前平台可用的内核包：当前平台 %s，未找到浏览器可执行文件（候选：%s）", browser.CoreExecutablePlatform(), strings.Join(browser.AllCoreExecutableCandidates(), ", "))
 		a.emitBrowserCoreImportProgress("error", 0, err.Error())
 		return nil, err
 	}
@@ -280,8 +283,8 @@ func (a *App) BrowserCoreImportLocalDirectory() (*BrowserCore, error) {
 	if err != nil {
 		return nil, err
 	}
-	if _, _, ok := browser.FindCoreExecutable(absDir); !ok {
-		return nil, fmt.Errorf("所选目录不是当前平台可用的内核目录：当前平台 %s，未找到浏览器可执行文件（候选：%s）", browser.CoreExecutablePlatform(), strings.Join(browser.CoreExecutableCandidates(), ", "))
+	if _, _, ok := browser.FindAnyCoreExecutable(absDir); !ok {
+		return nil, fmt.Errorf("所选目录不是当前平台可用的内核目录：当前平台 %s，未找到浏览器可执行文件（候选：%s）", browser.CoreExecutablePlatform(), strings.Join(browser.AllCoreExecutableCandidates(), ", "))
 	}
 
 	corePath := a.relativeCorePathIfPossible(absDir)

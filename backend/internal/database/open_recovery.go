@@ -14,11 +14,11 @@ import (
 
 // ─── 启动期数据库自愈 ───
 //
-// 目标：任何历史版本留下的库（旧 schema、跨分支异构、损坏文件、锁未释放）
-// 都不能让应用起不来。策略分三级：
+// 策略分三级：
 //  1. 打开 + 迁移，锁竞争先重试；
 //  2. 迁移前存在待执行版本时，先做一致性快照备份；
-//  3. 打开或迁移仍失败时，备份原库、移走原文件、重建空库并迁移。
+//  3. 确认库已损坏时，备份原库、移走原文件、重建空库并迁移。
+//     其他错误（没权限、磁盘满等）直接报错，原文件不动。
 //
 // 第 3 级会丢业务数据，因此原库一律保留两份（备份目录 + 同目录 .broken-*），
 // 由调用方把路径透出给用户，便于人工找回。
@@ -37,7 +37,7 @@ const (
 	dbRecoveryRetryInterval   = 300 * time.Millisecond
 )
 
-// OpenWithRecovery 打开数据库并完成版本迁移，失败时自动备份并重建空库。
+// OpenWithRecovery 打开数据库并完成版本迁移，库已损坏时自动备份并重建空库。
 // 返回的 RecoveryInfo.Recovered=true 表示使用了兜底重建，调用方应显式告知用户。
 func OpenWithRecovery(dbPath string, backupDir string) (*DB, RecoveryInfo, error) {
 	info := RecoveryInfo{}
@@ -51,12 +51,19 @@ func OpenWithRecovery(dbPath string, backupDir string) (*DB, RecoveryInfo, error
 
 	// 打开前先判定是否存量库：NewDB 会创建库文件，之后再判断会把新装误判为升级。
 	hadContent := databaseFileHasContent(dbPath)
+	if err := checkDatabaseWritable(dbPath); err != nil {
+		info.Reason = err.Error()
+		return nil, info, databaseUnusableError(dbPath, err)
+	}
 	db, err := NewDB(dbPath)
 	if err != nil {
 		info.Reason = err.Error()
 		// 锁竞争（另一个实例正在打开同一个库）不能走重建：会尝试搬走对方正在用的文件。
 		if isDatabaseBusyError(err) {
 			return nil, info, fmt.Errorf("数据库正被其他进程占用，请关闭另一个应用实例后重试: %w", err)
+		}
+		if !isDatabaseCorruptError(err) {
+			return nil, info, databaseUnusableError(dbPath, err)
 		}
 		return recoverDatabase(dbPath, backupDir, info, err)
 	}
@@ -76,6 +83,9 @@ func OpenWithRecovery(dbPath string, backupDir string) (*DB, RecoveryInfo, error
 		if isDatabaseBusyError(err) {
 			return nil, info, fmt.Errorf("数据库正被其他进程占用，请关闭另一个应用实例后重试: %w", err)
 		}
+		if !isDatabaseCorruptError(err) {
+			return nil, info, databaseUnusableError(dbPath, err)
+		}
 		return recoverDatabase(dbPath, backupDir, info, err)
 	}
 	return db, info, nil
@@ -84,11 +94,11 @@ func OpenWithRecovery(dbPath string, backupDir string) (*DB, RecoveryInfo, error
 // recoverDatabase 备份并移走当前库文件，重建空库后完成迁移。
 func recoverDatabase(dbPath string, backupDir string, info RecoveryInfo, cause error) (*DB, RecoveryInfo, error) {
 	// 文件级备份最可靠：库损坏时 VACUUM INTO 往往已经不可用。
-	if _, statErr := os.Stat(dbPath); statErr == nil {
-		if dst, backupErr := backupDatabaseFiles(dbPath, backupDir, "app-db-broken"); backupErr == nil {
-			info.BrokenBackupPath = dst
-		}
+	backup, backupErr := backupDatabaseFiles(dbPath, backupDir, "app-db-broken")
+	if backupErr != nil {
+		return nil, info, fmt.Errorf("数据库已损坏，但备份失败，原文件没有改动: %w（原始错误: %v）", backupErr, cause)
 	}
+	info.BrokenBackupPath = backup
 	parked, parkErr := parkDatabaseFiles(dbPath)
 	if parkErr != nil {
 		return nil, info, fmt.Errorf("数据库无法使用且无法移走原文件: %w（原始错误: %v）", parkErr, cause)
@@ -97,13 +107,13 @@ func recoverDatabase(dbPath string, backupDir string, info RecoveryInfo, cause e
 
 	db, err := NewDB(dbPath)
 	if err != nil {
-		return nil, info, fmt.Errorf("重建数据库失败: %w（原始错误: %v，原库备份 %q，现场保留 %q）",
-			err, cause, info.BrokenBackupPath, info.BrokenParkedPath)
+		return nil, info, fmt.Errorf("重建数据库失败: %w（原始错误: %v，原库备份 %q）",
+			errors.Join(err, putBackDatabaseFiles(dbPath, parked)), cause, info.BrokenBackupPath)
 	}
 	if err := migrateWithRetry(db, 2); err != nil {
 		_ = db.Close()
-		return nil, info, fmt.Errorf("重建数据库迁移失败: %w（原始错误: %v，原库备份 %q，现场保留 %q）",
-			err, cause, info.BrokenBackupPath, info.BrokenParkedPath)
+		return nil, info, fmt.Errorf("重建数据库迁移失败: %w（原始错误: %v，原库备份 %q）",
+			errors.Join(err, putBackDatabaseFiles(dbPath, parked)), cause, info.BrokenBackupPath)
 	}
 	info.Recovered = true
 	return db, info, nil
@@ -157,13 +167,15 @@ func backupDatabaseFiles(dbPath string, backupDir string, prefix string) (string
 	}
 	stamp := time.Now().Format("20060102-150405")
 	dst := filepath.Join(backupDir, fmt.Sprintf("%s-%s-%s", prefix, stamp, filepath.Base(dbPath)))
-	if err := copyFileIfExists(dbPath, dst); err != nil {
-		return "", err
+	for _, suffix := range databaseFileSuffixes {
+		if err := copyFileIfExists(dbPath+suffix, dst+suffix); err != nil {
+			for _, partial := range databaseFileSuffixes {
+				_ = os.Remove(dst + partial)
+			}
+			return "", err
+		}
 	}
-	for _, suffix := range []string{"-wal", "-shm"} {
-		_ = copyFileIfExists(dbPath+suffix, dst+suffix)
-	}
-	pruneBackups(backupDir)
+	pruneBackups(backupDir, dst)
 	return dst, nil
 }
 
@@ -187,29 +199,11 @@ func copyFileIfExists(src string, dst string) error {
 	return target.Sync()
 }
 
-// parkDatabaseFiles 把无法使用的库移到同目录 .broken-*，避免新库复用坏文件。
-// 原库本来就不存在时返回空路径且不报错。
-// Windows 上连接关闭后句柄可能延迟释放，rename 需要少量重试。
+// parkDatabaseFiles 把无法使用的库连同 -wal、-shm 移到同目录 .broken-*，避免新库复用坏文件。
 func parkDatabaseFiles(dbPath string) (string, error) {
-	stamp := time.Now().Format("20060102-150405")
-	parked := fmt.Sprintf("%s.broken-%s", dbPath, stamp)
-	var err error
-	for attempt := 0; attempt < 5; attempt++ {
-		err = os.Rename(dbPath, parked)
-		if err == nil || os.IsNotExist(err) {
-			break
-		}
-		time.Sleep(100 * time.Millisecond)
-	}
-	if err != nil {
-		if os.IsNotExist(err) {
-			_ = os.Remove(dbPath + "-wal")
-			_ = os.Remove(dbPath + "-shm")
-			return "", nil
-		}
+	parked := dbPath + databaseParkedSuffix + time.Now().Format(databaseStampLayout)
+	if err := moveDatabaseFiles(dbPath, parked); err != nil {
 		return "", err
 	}
-	_ = os.Remove(dbPath + "-wal")
-	_ = os.Remove(dbPath + "-shm")
 	return parked, nil
 }

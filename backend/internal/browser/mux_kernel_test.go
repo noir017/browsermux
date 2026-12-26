@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	goruntime "runtime"
 	"strings"
 	"testing"
 
@@ -71,6 +72,55 @@ func TestGetChromeVersionFollowsKernelOfPath(t *testing.T) {
 	info := manager.GetCoresExtendedInfo()
 	if len(info) != 2 || info[0].ChromeVersion != "146.0.7680.177.5" || info[1].ChromeVersion != "144.0.7559.132" {
 		t.Errorf("内核列表信息不对: %+v", info)
+	}
+}
+
+// fingerprint-chromium 官方的 Linux 包里没有 manifest.json，读不出版本就会按旧版处理指纹参数。
+func TestVersionWithoutManifest(t *testing.T) {
+	manager, root := newKernelTestManager(t,
+		Core{CoreId: "fp", CoreName: "FP", CorePath: "chrome/fingerprint-chromium-142.0.7444.175"},
+		Core{CoreId: "installed", CoreName: "Chrome", CorePath: "chrome/Application"},
+		Core{CoreId: "generic", CoreName: "Chrome", CorePath: "chrome/Application2", CoreBackend: kernel.GenericChromium},
+		Core{CoreId: "both", CoreName: "FP", CorePath: "chrome/both"},
+		Core{CoreId: "none", CoreName: "FP", CorePath: "chrome/none"},
+	)
+	want := map[string]string{"chrome/none": ""}
+	exe := filepath.FromSlash(CoreExecutableCandidates()[0])
+	put := func(dir, content string) {
+		t.Helper()
+		path := filepath.Join(root, "chrome", dir, exe)
+		putExecutable(t, path)
+		if err := os.WriteFile(path, []byte(content), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	script := "#!/bin/sh\necho 'Chromium 150.0.7871.186 built on Debian'\n"
+	// 重新下载会沿用原来的目录名，所以不能拿目录名当版本号。
+	put("fingerprint-chromium-142.0.7444.175", script)
+	if goruntime.GOOS != "windows" {
+		want["chrome/fingerprint-chromium-142.0.7444.175"] = "150.0.7871.186"
+	}
+	// 安装到系统里的 Chrome 把版本号放在程序旁边的子目录名里，升级后旧目录可能还在。
+	for _, dir := range []string{"Application", "Application2"} {
+		put(dir, "x")
+		for _, name := range []string{"99.0.1.2", "143.0.7499.40", "143.0.7499.40-backup", "Dictionaries"} {
+			if err := os.MkdirAll(filepath.Join(root, "chrome", dir, filepath.Dir(exe), name), 0o755); err != nil {
+				t.Fatal(err)
+			}
+		}
+		want["chrome/"+dir] = "143.0.7499.40"
+	}
+	// 有 manifest.json 时和以前一样以它为准。
+	put("both", script)
+	if err := os.WriteFile(filepath.Join(root, "chrome", "both", "manifest.json"), []byte(`{"version":"144.0.7559.132"}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	want["chrome/both"] = "144.0.7559.132"
+	put("none", "x")
+	for path, version := range want {
+		if got := manager.GetChromeVersion(path); got != version {
+			t.Errorf("GetChromeVersion(%q) = %q，应为 %q", path, got, version)
+		}
 	}
 }
 
@@ -144,15 +194,37 @@ func TestSaveCoreKeepsOrDetectsKernel(t *testing.T) {
 	}
 }
 
+// putProgram 写一个和浏览器本体差不多大的文件，text 是里面能找到的文字。
+func putProgram(t *testing.T, path, text string) {
+	t.Helper()
+	putExecutable(t, path)
+	if err := os.WriteFile(path, []byte(text), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Truncate(path, 40<<20); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// 类型认错的后果是真实指纹露出去却没有提示，所以要有证据才能认成改过指纹的内核。
 func TestDetectCoreBackend(t *testing.T) {
+	const marker = "fingerprint-platform"
 	root := t.TempDir()
+	chrome := filepath.FromSlash(CoreExecutableCandidates()[0])
 	cloak := filepath.Join(root, "a")
 	putExecutable(t, filepath.Join(cloak, "chromium-148.0.7778.215", kernelExecutable(t, "cloak")))
-	plain := filepath.Join(root, "plain")
-	putExecutable(t, filepath.Join(plain, filepath.FromSlash(CoreExecutableCandidates()[0])))
+	at := func(dir string) string { return filepath.Join(root, dir) }
+	putExecutable(t, filepath.Join(at("plain"), chrome))
+	putProgram(t, filepath.Join(at("chrome-linux"), chrome), "")
+	putProgram(t, filepath.Join(at("ungoogled-chromium-150.0.7871.186-1"), chrome), marker)
+	// 和 Cloak 的目录名一样，里面其实是原版 Chromium。
+	putProgram(t, filepath.Join(at("chromium-142.0.7444.175"), kernelExecutable(t, "cloak")), "")
+	putProgram(t, filepath.Join(at("chromium-146.0.7680.177"), kernelExecutable(t, "cloak")), marker)
 	for dir, want := range map[string]string{
-		cloak: "cloak", plain: kernel.FingerprintChromium, filepath.Join(root, "missing"): kernel.FingerprintChromium,
-		filepath.Join(root, "Clearcote-x"): "clearcote",
+		cloak: "cloak", at("plain"): kernel.GenericChromium, at("missing"): kernel.GenericChromium,
+		at("Clearcote-x"): "clearcote", at("chrome-linux"): kernel.GenericChromium,
+		at("ungoogled-chromium-150.0.7871.186-1"): kernel.FingerprintChromium,
+		at("chromium-142.0.7444.175"):             kernel.GenericChromium, at("chromium-146.0.7680.177"): "cloak",
 	} {
 		if got := DetectCoreBackend(dir); got != want {
 			t.Errorf("DetectCoreBackend(%s) = %q，应为 %q", filepath.Base(dir), got, want)
@@ -170,7 +242,7 @@ func TestFingerprintDefaultsPerKernel(t *testing.T) {
 	manager.Config.Browser.Cores = []Core{
 		{CoreId: "cloak", CoreBackend: "cloak"}, {CoreId: "fp", IsDefault: true}, {CoreId: "gone", CoreBackend: "removed-kernel"},
 	}
-	if got := manager.defaultFingerprintArgsForCore("cloak"); !reflect.DeepEqual(got, []string{"--fingerprint-brand=Chrome"}) {
+	if got := manager.defaultFingerprintArgsForCore("cloak"); !reflect.DeepEqual(got, []string{"--fingerprint-brand=Chrome", "--timezone=Asia/Shanghai"}) {
 		t.Errorf("Cloak 默认参数 = %q", got)
 	}
 	for _, id := range []string{"fp", "", "default"} {

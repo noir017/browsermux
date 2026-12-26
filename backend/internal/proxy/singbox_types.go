@@ -24,6 +24,7 @@ type SingBoxBridge struct {
 	Outbound     map[string]interface{}
 	DNSServers   string
 	RefCount     int
+	Lease        uint64
 	LastUsedAt   time.Time
 	Restarting   bool
 	RestartCount int

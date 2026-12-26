@@ -2,6 +2,7 @@ package snapshot
 
 import (
 	"archive/zip"
+	"errors"
 	"fmt"
 	"io"
 	"io/fs"
@@ -17,19 +18,20 @@ type UnzipLimits struct {
 	MaxCompressedBytes   uint64
 }
 
-func ZipDir(src, dest string) error {
+func zipDirTo(src, dest string) (err error) {
 	f, err := os.Create(dest)
 	if err != nil {
 		return err
 	}
-	defer f.Close()
-
 	w := zip.NewWriter(f)
-	defer w.Close()
+	defer func() { err = errors.Join(err, w.Close(), f.Close()) }()
 
 	return filepath.WalkDir(src, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
+		}
+		if SkipEntry(path, d) {
+			return nil
 		}
 		rel, err := filepath.Rel(src, path)
 		if err != nil {

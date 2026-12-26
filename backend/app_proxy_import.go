@@ -85,6 +85,7 @@ func (a *App) browserProxyFetchClashByURL(rawURL string, proxyID string) (map[st
 		"proxyCount":     proxyCount,
 		"dnsServers":     dnsYAML,
 		"suggestedGroup": suggestedGroup,
+		"skipped":        skippedNodes(payload), // 协议 → 没有导入的数量
 	}, nil
 }
 
@@ -218,13 +219,18 @@ func normalizeClashSubscriptionContent(body []byte) (string, interface{}, error)
 			continue
 		}
 		if clashProxyCount(payload) > 0 {
+			text, payload = canonicalClashContent(text, payload)
 			return text, payload, nil
 		}
 	}
 
+	unsupported := map[string]int{}
 	for _, text := range tryTexts {
-		converted, ok := convertProxyURIListToClashYAML(text)
+		converted, skipped, ok := convertProxyURIListToClashYAML(text)
 		if !ok {
+			if len(skipped) > 0 {
+				unsupported = skipped
+			}
 			continue
 		}
 		payload, parsed := parseClashPayload(converted)
@@ -233,12 +239,16 @@ func normalizeClashSubscriptionContent(body []byte) (string, interface{}, error)
 		}
 	}
 
+	if len(unsupported) > 0 {
+		return "", nil, fmt.Errorf("订阅里的节点格式都不支持（%s）", describeSkippedNodes(unsupported))
+	}
 	return "", nil, fmt.Errorf("URL 内容不是有效 Clash YAML 或 URI 订阅（需包含 proxies 或支持的代理 URI）")
 }
 
-func convertProxyURIListToClashYAML(text string) (string, bool) {
+func convertProxyURIListToClashYAML(text string) (string, map[string]int, bool) {
 	lines := strings.Split(strings.ReplaceAll(text, "\r\n", "\n"), "\n")
 	proxies := make([]map[string]interface{}, 0)
+	skipped := map[string]int{}
 	for index, line := range lines {
 		raw := strings.TrimSpace(line)
 		if raw == "" {
@@ -247,20 +257,28 @@ func convertProxyURIListToClashYAML(text string) (string, bool) {
 		node, ok := proxyURIToClashNode(raw, index)
 		if ok {
 			proxies = append(proxies, node)
+		} else if kind := skippedURIKind(raw); kind != "" {
+			skipped[kind]++
 		}
 	}
 	if len(proxies) == 0 {
-		return "", false
+		return "", skipped, false
 	}
 	payload := map[string]interface{}{"proxies": proxies}
+	if len(skipped) > 0 {
+		payload[skippedNodesKey] = skipped
+	}
 	data, err := yaml.Marshal(payload)
 	if err != nil {
-		return "", false
+		return "", skipped, false
 	}
-	return strings.TrimSpace(string(data)), true
+	return strings.TrimSpace(string(data)), skipped, true
 }
 
 func proxyURIToClashNode(raw string, index int) (map[string]interface{}, bool) {
+	if node, handled := uriToClashNode(raw, index); handled {
+		return node, node != nil
+	}
 	u, err := url.Parse(raw)
 	if err != nil || strings.TrimSpace(u.Scheme) == "" || strings.TrimSpace(u.Hostname()) == "" {
 		return nil, false
@@ -316,8 +334,8 @@ func proxyURIToClashNode(raw string, index int) (map[string]interface{}, bool) {
 		if sni := firstNonEmptyQueryParam(q, "sni", "peer", "servername"); sni != "" {
 			node["sni"] = sni
 		}
-		if network := firstNonEmptyQueryParam(q, "type", "network"); network != "" {
-			node["network"] = network
+		if !applyURITransport(node, firstNonEmptyQueryParam(q, "type", "network"), q.Get("headerType"), q.Get("host"), q.Get("path"), q.Get("serviceName")) {
+			return nil, false
 		}
 		if uriBoolParam(q, "insecure", "allowInsecure", "skip-cert-verify") {
 			node["skip-cert-verify"] = true

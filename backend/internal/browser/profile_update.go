@@ -14,11 +14,16 @@ func (m *Manager) Update(profileId string, input ProfileInput) (*Profile, error)
 	m.Mutex.Lock()
 	defer m.Mutex.Unlock()
 
-	profile, exists := m.Profiles[profileId]
+	current, exists := m.Profiles[profileId]
 	if !exists {
 		log.Error("浏览器配置不存在", logger.F("profile_id", profileId))
 		return nil, fmt.Errorf("profile not found")
 	}
+	if err := m.checkUserDataDir(current, input.UserDataDir); err != nil {
+		return nil, err
+	}
+	draft := *current
+	profile := &draft
 	resolvedProxy, err := m.resolveProfileProxyInput(input)
 	if err != nil {
 		log.Error("代理绑定失败", logger.F("profile_id", profileId), logger.F("proxy_id", strings.TrimSpace(input.ProxyId)), logger.F("error", err.Error()))
@@ -26,7 +31,7 @@ func (m *Manager) Update(profileId string, input ProfileInput) (*Profile, error)
 	}
 
 	profile.ProfileName = input.ProfileName
-	profile.UserDataDir = input.UserDataDir
+	profile.UserDataDir = keepUserDataDir(current, input.UserDataDir)
 	profile.CoreId = normalizeProfileCoreID(input.CoreId)
 	profile.RestoreLastSession = NormalizeRestoreLastSessionMode(input.RestoreLastSession)
 	profile.FingerprintArgs = m.upgradeLegacyMinimalFingerprintArgsForProfile(profile.CoreId, input.FingerprintArgs)
@@ -56,10 +61,10 @@ func (m *Manager) Update(profileId string, input ProfileInput) (*Profile, error)
 
 	log.Info("浏览器配置更新", logger.F("profile_id", profileId), logger.F("profile_name", input.ProfileName))
 	// 单条更新：不重写全库，避免实例量大时保存变慢。
-	if err := m.saveProfile(profile); err != nil {
+	if err := m.commitProfile(current, draft); err != nil {
 		return nil, err
 	}
-	return profile, nil
+	return current, nil
 }
 
 // SetKeywords 设置实例关键字（独立接口，不影响其他字段）
@@ -73,11 +78,12 @@ func (m *Manager) SetKeywords(profileId string, keywords []string) (*Profile, er
 	if !exists {
 		return nil, fmt.Errorf("profile not found")
 	}
-	profile.Keywords = append([]string{}, keywords...)
-	profile.UpdatedAt = time.Now().Format(time.RFC3339)
+	draft := *profile
+	draft.Keywords = append([]string{}, keywords...)
+	draft.UpdatedAt = time.Now().Format(time.RFC3339)
 
 	log.Info("关键字更新", logger.F("profile_id", profileId))
-	if err := m.saveProfile(profile); err != nil {
+	if err := m.commitProfile(profile, draft); err != nil {
 		return nil, err
 	}
 	return profile, nil

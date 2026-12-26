@@ -10,6 +10,8 @@ import {logger} from '../models';
 import {launchcode} from '../models';
 import {time} from '../models';
 
+export function AnswerQuestion(arg1:string,arg2:boolean):Promise<void>;
+
 export function ApplyAppUpdate(arg1:string,arg2:string):Promise<void>;
 
 export function ApplyPendingAppUpdate():Promise<void>;
@@ -318,6 +320,8 @@ export function BrowserProxyResolveLocation(arg1:string):Promise<backend.ProxyLo
 
 export function BrowserProxySetSourceIgnoredNames(arg1:string,arg2:Array<string>):Promise<void>;
 
+export function BrowserProxySwitchAndRestart(arg1:string,arg2:string):Promise<void>;
+
 export function BrowserProxyTestSpeed(arg1:string):Promise<backend.ProxyTestResult>;
 
 export function BrowserProxyUpdateSourceConfig(arg1:string,arg2:boolean,arg3:number,arg4:string):Promise<void>;
@@ -363,6 +367,12 @@ export function ClearDownloadedAppUpdate():Promise<void>;
 export function ClearPendingAppUpdate():Promise<void>;
 
 export function CreateGroup(arg1:browser.GroupInput):Promise<browser.Group>;
+
+export function DataRootChange(arg1:string,arg2:string):Promise<backend.DataDirResult>;
+
+export function DataRootPlan(arg1:string):Promise<backend.DataDirPlan>;
+
+export function DatabaseReplacedNotice():Promise<backend.DatabaseReplacedNotice>;
 
 export function DeleteBrowserProxyVirtualGroup(arg1:string):Promise<void>;
 
@@ -424,6 +434,8 @@ export function MoveInstancesToGroup(arg1:Array<string>,arg2:string):Promise<voi
 
 export function NativeBrowsers():Promise<backend.NativeBrowserList>;
 
+export function NativeClosedOnQuit():Promise<Array<string>>;
+
 export function NativeProfileCreate(arg1:string,arg2:string,arg3:boolean):Promise<browser.Profile>;
 
 export function NativeProfileSetControl(arg1:string,arg2:boolean):Promise<void>;
@@ -443,6 +455,10 @@ export function OpenUpdatePackageLocation():Promise<void>;
 export function OpenUserDataDir(arg1:string):Promise<void>;
 
 export function OpenUserDataRoot():Promise<void>;
+
+export function ProfileDataDirMove(arg1:string,arg2:string):Promise<void>;
+
+export function ProfileDataDirPlan(arg1:string,arg2:string):Promise<backend.DataDirPlan>;
 
 export function QuitAppOnly():Promise<void>;
 
