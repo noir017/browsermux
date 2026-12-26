@@ -85,6 +85,8 @@ type auth struct {
 	mu       sync.Mutex
 	hash     string
 	sessions map[[sha256.Size]byte]time.Time
+	// ended 记着已经失效的会话是为什么失效的，好告诉用户。
+	ended    map[[sha256.Size]byte]string
 	failures []time.Time
 	// verifyMu 让密码校验逐个进行：每次校验都很耗 CPU，不能被人用大量请求拖垮。
 	verifyMu sync.Mutex
@@ -95,8 +97,37 @@ func (a *auth) setHash(hash string) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if hash != a.hash {
+		a.ended = map[[sha256.Size]byte]string{}
+		for key := range a.sessions {
+			a.ended[key] = endedByPassword
+		}
 		a.hash, a.sessions = hash, map[[sha256.Size]byte]time.Time{}
 	}
+}
+
+// 登录失效的原因，网页和登录页据此显示说明。
+const (
+	endedByPassword = "password"
+	endedByTime     = "expired"
+	endedByRestart  = "restarted"
+)
+
+// whyEnded 返回这个请求的登录为什么失效，没有登录过时为空。
+func (a *auth) whyEnded(r *http.Request) string {
+	cookie, err := r.Cookie(sessionCookie)
+	if err != nil || cookie.Value == "" {
+		return ""
+	}
+	key := sha256.Sum256([]byte(cookie.Value))
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if _, ok := a.sessions[key]; ok {
+		return endedByTime
+	}
+	if reason := a.ended[key]; reason != "" {
+		return reason
+	}
+	return endedByRestart // 会话只存在内存里，重启后都不认识了
 }
 
 func (a *auth) login(password string) (token string, err error) {
@@ -130,6 +161,10 @@ func (a *auth) login(password string) (token string, err error) {
 	for key, expires := range a.sessions {
 		if now.After(expires) {
 			delete(a.sessions, key)
+			if a.ended == nil {
+				a.ended = map[[sha256.Size]byte]string{}
+			}
+			a.ended[key] = endedByTime
 		}
 	}
 	token = RandomToken()

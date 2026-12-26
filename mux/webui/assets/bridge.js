@@ -32,6 +32,8 @@
   let offline = false;    // 已经提示断开
   let waiting = [];       // 等连接可用的 { resolve, reject }，没有 reject 的一直等下去
   let probing = 0;
+  let reconnecting = 0;
+  let loginBox = null;
   let clock = 0;          // 服务器的时间减去本机的时间
   const calls = new Map(); // 编号 -> 还没有结果的调用
 
@@ -48,6 +50,7 @@
   };
   const goOffline = () => {
     offline = true;
+    if (loginBox) return; // 不是断线，是要重新登录
     const reason = everLive
       ? t('和服务器的连接断开了，正在重连。现在点的操作不会执行。', 'Disconnected from the server. Reconnecting… Actions won’t run until then.')
       : t('连不上服务器。用了反向代理的话，请检查它有没有转发 WebSocket、有没有保留 Host 请求头。', 'Can’t connect to the server. If it’s behind a reverse proxy, make sure the proxy forwards WebSocket and keeps the Host header.');
@@ -95,7 +98,6 @@
     socket.send(JSON.stringify({ type: 'dialog-result', id, result: { ok, value } }));
     return true;
   };
-  const toLogin = () => location.replace(url('login'));
 
   // 换网络、休眠、VPN 断开时，浏览器可能很久都不知道连接已经不通，所以主动问。
   const probe = () => {
@@ -111,6 +113,8 @@
     clock = live ? Math.max(clock, message.now - Date.now()) : message.now - Date.now();
     if (live) return;
     if (offline && !everLive) return location.reload(); // 页面内容都没有加载出来
+    loginBox?.remove(); // 也可能是在别的窗口里登录的
+    loginBox = null;
     live = everLive = true;
     offline = false;
     retry = 0;
@@ -119,21 +123,26 @@
     waiting.splice(0).forEach(item => item.resolve());
   };
 
-  const closed = from => {
-    if (from !== socket) return;
+  const abandon = () => {
+    const old = socket;
     socket = null;
-    from.onopen = from.onmessage = from.onclose = null;
-    from.close();
     clearTimeout(probing);
     probing = 0;
+    if (!old) return;
+    old.onopen = old.onmessage = old.onclose = null;
+    old.close();
+  };
+  const closed = from => {
+    if (from !== socket) return;
+    abandon();
     if (live) {
       live = false;
       offlineTimer = setTimeout(goOffline, noticeAfter);
     }
-    setTimeout(connect, Math.min(500 * 2 ** retry++, 10000));
+    reconnecting = setTimeout(connect, Math.min(500 * 2 ** retry++, 10000));
     // WebSocket 不会告诉我们是不是登录失效，要另外问一次。
     fetch(url('bridge.js'), { cache: 'no-store', signal: AbortSignal.timeout(5000) })
-      .then(response => { if (response.status === 401) toLogin(); }, () => {});
+      .then(response => { if (response.status === 401) askLogin(response); }, () => {});
   };
 
   const connect = () => {
@@ -193,8 +202,8 @@
   const read = async response => {
     if (!response) return null;
     if (response.status === 401) {
-      toLogin();
-      throw t('登录已失效', 'Your session has expired');
+      askLogin(response);
+      throw t('登录已失效，这次操作没有执行，请登录后再试', 'You’re signed out. The action was not run; sign in and try again');
     }
     return response.json().catch(() => response.ok ? null : { error: t(`服务器返回了 HTTP ${response.status}`, `The server returned HTTP ${response.status}`) });
   };
@@ -395,6 +404,54 @@
         box.showModal();
       },
     };
+  };
+
+  // 登录失效时就在当前页登录，填了一半的内容还在。
+  const askLogin = async response => {
+    if (loginBox) return;
+    const { box, form, error, button, open } = frame(t('请重新登录', 'Sign in again'), () => {});
+    loginBox = box;
+    banner.hide();
+    const { reason } = await response.json().catch(() => ({}));
+    const why = {
+      password: t('密码已修改，请用新密码登录。', 'The password was changed. Sign in with the new one.'),
+      expired: t('登录已经过期。', 'Your session has expired.'),
+      restarted: t('服务重启过。', 'The server was restarted.'),
+    }[reason] ?? '';
+    const password = element('input', { type: 'password', autocomplete: 'current-password', placeholder: t('密码', 'Password') });
+    form.append(element('p', { textContent: `${why}${t('页面上没保存的内容还在。', ' Unsaved changes on this page are kept.')}`.trim() }), password);
+    const confirm = button(t('登录', 'Sign in'), true, () => form.onsubmit());
+    form.onsubmit = async event => {
+      event?.preventDefault();
+      confirm.disabled = true;
+      error.textContent = '';
+      const reply = await fetch(url('login'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password: password.value }) })
+        .then(result => ({
+          401: { error: t('密码不对', 'Wrong password') },
+          429: { error: t('输错次数太多，请一分钟后再试', 'Too many attempts. Try again in a minute') },
+        }[result.status] ?? result.json()))
+        .catch(() => ({ error: t('连接失败，请稍后再试', 'Connection failed, please try again') }));
+      confirm.disabled = false;
+      if (reply.error !== undefined) {
+        error.textContent = reply.error;
+        return;
+      }
+      box.remove();
+      loginBox = null;
+      if (live) return; // 旧连接还在，过一会儿会自己断开重连
+      clearTimeout(offlineTimer);
+      offlineTimer = setTimeout(goOffline, firstWait);
+      clearTimeout(reconnecting);
+      abandon(); // 正在用旧登录连接的话，不等它失败
+      connect();
+    };
+    open();
+    password.focus?.();
+  };
+  // 「系统设置 → 网页管理页」里的退出登录。
+  window.muxLogout = async () => {
+    await fetch(url('logout'), { method: 'POST' });
+    location.replace(url('login'));
   };
 
   // 服务器上的目录在网页里打不开，显示路径让用户自己去找。

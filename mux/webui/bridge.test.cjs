@@ -359,6 +359,68 @@ test('补收没看过的通知，不重复，也知道是什么时候发生的',
   assert.strictEqual(next.socket.sent.at(-1).seen, 600, '刷新后从看过的地方接着收');
 });
 
+// loggedOut 让服务器拒绝所有请求，直到用 password 登录。
+function loggedOut(page, reason, password = 'right') {
+  const { answer } = page;
+  page.answer = request => {
+    if (!request.url.endsWith('/login')) return { status: 401, body: { error: '请先登录', reason } };
+    if (JSON.parse(request.options.body).password !== password) return { status: 401, body: { error: '密码不对' } };
+    page.answer = answer;
+    return { status: 200, body: { result: true } };
+  };
+}
+const loginBox = page => page.window.document.body.find(node => node.tag === 'dialog');
+
+test('登录失效时在当前页登录，不跳走', async t => {
+  const page = open(t);
+  page.socket.accept();
+  loggedOut(page, 'restarted');
+  const call = settled(page.app.Save());
+  await flush();
+  assert.match(call.error, /登录/);
+  page.socket.drop();
+  await page.tick(5000);
+  const box = loginBox(page);
+  assert.match(box.text, /服务重启过/);
+  assert.strictEqual(page.window.document.body.children.length, 1, '只弹一个，也不再提示连接断开');
+  const submit = async password => {
+    box.find(node => node.type === 'password').value = password;
+    box.find(node => node.tag === 'form').onsubmit({ preventDefault() {} });
+    await flush();
+  };
+  await submit('wrong');
+  assert.match(box.text, /密码不对/);
+  const before = page.sockets.length;
+  await submit('right');
+  assert.strictEqual(page.sockets.length, before + 1, '登录后马上重连');
+  page.socket.accept();
+  assert.strictEqual(loginBox(page), null);
+  assert.strictEqual(page.went, '');
+  assert.strictEqual(await page.app.Save(), 'Save');
+});
+
+test('在别的窗口登录了，这里的登录框自己关掉', async t => {
+  const page = open(t);
+  page.socket.accept();
+  const { answer } = page;
+  loggedOut(page, 'password');
+  page.socket.drop();
+  await page.tick(1000);
+  assert.match(loginBox(page).text, /密码已修改/);
+  page.answer = answer;
+  await page.tick(11_000);
+  page.socket.accept();
+  assert.strictEqual(loginBox(page), null);
+});
+
+test('退出登录', async t => {
+  const page = open(t);
+  page.socket.accept();
+  await page.window.muxLogout();
+  assert.ok(page.requests.some(request => request.url === '/__mux/logout' && request.options.method === 'POST'));
+  assert.strictEqual(page.went, '/__mux/login');
+});
+
 test('用 http://IP 打开时没有剪贴板接口，补一个能用的', async t => {
   const page = open(t);
   await page.window.navigator.clipboard.writeText('快捷码');

@@ -101,11 +101,16 @@ func (s *Server) routes() http.Handler {
 			private.ServeHTTP(w, r)
 			return
 		}
+		reason := s.auth.whyEnded(r)
 		if r.Method == http.MethodGet && strings.Contains(r.Header.Get("Accept"), "text/html") {
-			http.Redirect(w, r, prefix+"login", http.StatusSeeOther)
+			target := prefix + "login"
+			if reason != "" {
+				target += "?why=" + reason
+			}
+			http.Redirect(w, r, target, http.StatusSeeOther)
 			return
 		}
-		writeJSON(w, http.StatusUnauthorized, map[string]any{"error": "请先登录"})
+		writeJSON(w, http.StatusUnauthorized, map[string]any{"error": "请先登录", "reason": reason})
 	})
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		header := w.Header()

@@ -15,24 +15,42 @@
   input:focus { outline: 2px solid #1e293b; outline-offset: 1px; }
   button { margin-top: 16px; border: 0; background: #1e293b; color: #fff; cursor: pointer; }
   button:disabled { opacity: .6; cursor: default; }
+  .why { min-height: 0; margin: -8px 0 16px; color: #b45309; }
+  .why:empty { display: none; }
   p { min-height: 24px; margin: 12px 0 0; font-size: 13px; color: #dc2626; }
   @media (prefers-color-scheme: dark) {
     body { background: #0f172a; color: #e2e8f0; } form { background: #1e293b; border-color: #334155; }
     label { color: #94a3b8; } input { background: #0f172a; border-color: #475569; } button { background: #e2e8f0; color: #0f172a; }
-    input:focus { outline-color: #e2e8f0; } p { color: #f87171; }
+    input:focus { outline-color: #e2e8f0; } p { color: #f87171; } .why { color: #fbbf24; }
   }
 </style>
 </head>
 <body>
 <form>
   <h1>BrowserMux</h1>
+  <p class="why" role="status"></p>
   <label for="password">密码</label>
   <input id="password" type="password" autocomplete="current-password" required autofocus>
   <button>登录</button>
   <p role="alert"></p>
 </form>
 <script>
-  const form = document.querySelector('form'), button = form.querySelector('button'), hint = form.querySelector('p');
+  // 跟随「系统设置 → 语言」，和 bridge.js 一样。
+  let english = false;
+  try { english = JSON.parse(localStorage.getItem('app_settings')).language === 'en-US'; } catch {}
+  const t = (zh, en) => english ? en : zh;
+  const form = document.querySelector('form'), button = form.querySelector('button'), hint = form.querySelector('[role=alert]');
+  if (english) {
+    document.documentElement.lang = 'en';
+    document.title = 'Sign in - BrowserMux';
+    form.querySelector('label').textContent = 'Password';
+    button.textContent = 'Sign in';
+  }
+  form.querySelector('.why').textContent = {
+    password: t('密码已修改，请用新密码登录。', 'The password was changed. Sign in with the new one.'),
+    expired: t('登录已经过期，请重新登录。', 'Your session has expired. Please sign in again.'),
+    restarted: t('服务重启过，请重新登录。', 'The server was restarted. Please sign in again.'),
+  }[new URLSearchParams(location.search).get('why')] ?? '';
   form.addEventListener('submit', async event => {
     event.preventDefault();
     button.disabled = true;
@@ -44,10 +62,13 @@
       });
       const body = await response.json();
       if (response.ok) return location.replace('/');
-      hint.textContent = body.error;
+      hint.textContent = {
+        401: t('密码不对', 'Wrong password'),
+        429: t('输错次数太多，请一分钟后再试', 'Too many attempts. Try again in a minute'),
+      }[response.status] ?? body.error;
       form.password.select();
     } catch {
-      hint.textContent = '连接失败，请稍后再试';
+      hint.textContent = t('连接失败，请稍后再试', 'Connection failed, please try again');
     } finally {
       button.disabled = false;
     }

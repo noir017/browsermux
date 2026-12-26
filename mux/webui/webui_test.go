@@ -284,6 +284,50 @@ func TestLoginLogoutAndPasswordChange(t *testing.T) {
 	}
 }
 
+// 登录失效时要说明原因，不然像是出了错。
+func TestLoginSaysWhyTheSessionEnded(t *testing.T) {
+	server, _, web := newTestServer(t)
+	why := func(c *client) (reason, location string) {
+		_, body, _ := c.do("GET", "/__mux/bridge.js", "")
+		var reply map[string]string
+		_ = json.Unmarshal([]byte(body), &reply)
+		_, _, header := c.do("GET", "/", "", "Accept", "text/html")
+		return reply["reason"], header.Get("Location")
+	}
+	expect := func(c *client, want string) {
+		t.Helper()
+		location := "/__mux/login"
+		if want != "" {
+			location += "?why=" + want
+		}
+		if reason, got := why(c); reason != want || got != location {
+			t.Errorf("原因 %q，转到 %q，应为 %q", reason, got, want)
+		}
+	}
+	c := newClient(t, web)
+	expect(c, "")
+	c.login(testPassword)
+
+	server.auth.mu.Lock()
+	for key := range server.auth.sessions {
+		server.auth.sessions[key] = time.Now().Add(-time.Second)
+	}
+	server.auth.mu.Unlock()
+	expect(c, "expired")
+	other := newClient(t, web)
+	other.login(testPassword) // 会顺便清理过期的会话
+	expect(c, "expired")
+
+	hash, err := hashPassword("another password", 1000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	server.SetPasswordHash(hash)
+	expect(other, "password")
+	server.auth = auth{hash: hash, sessions: map[[32]byte]time.Time{}} // 会话只存在内存里，重启后都没了
+	expect(other, "restarted")
+}
+
 func TestLoginIsRateLimited(t *testing.T) {
 	a := &auth{hash: "pbkdf2-sha256$1$AAAA$AAAA", sessions: map[[32]byte]time.Time{}}
 	for range maxFailuresPerMinute {

@@ -11,6 +11,9 @@ interface WebSettings {
 
 const MIN_PASSWORD_LENGTH = 8
 
+// 只有在网页里打开时才有，由注入脚本提供。
+const logout = (window as { muxLogout?: () => Promise<void> }).muxLogout
+
 function isLocalOnly(listen: string): boolean {
   return /^(127\.|localhost:|\[::1\])/.test(listen.trim())
 }
@@ -90,7 +93,8 @@ export function WebSettingsCard() {
             {passwordTooShort && <p className="mt-1 text-xs text-red-500">至少需要 {MIN_PASSWORD_LENGTH} 个字符</p>}
           </FormItem>
         </div>
-        <div className="flex justify-end">
+        <div className="flex flex-wrap justify-end gap-2">
+          {logout && <Button variant="secondary" onClick={() => { void logout() }}>退出登录</Button>}
           <Button onClick={() => { void handleSave() }} loading={saving} disabled={!changed || needsPassword || passwordTooShort}>
             保存
           </Button>
