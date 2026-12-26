@@ -90,6 +90,7 @@ func ShouldBlockClose(a *App, ctx context.Context) bool {
 
 func (a *App) stopRuntimeServices() {
 	a.stopRuntimeEvents()
+	a.stopTrackedBrowserProcesses() // 先关浏览器，下面几步都可能要等很久，见 mux_shutdown.go
 	a.waitBackgroundTasks()
 	a.stopServicesOnce.Do(func() {
 		if a.automationMgr != nil {

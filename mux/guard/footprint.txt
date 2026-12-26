@@ -46,7 +46,7 @@
 44 backend/app_proxy_virtual_group_failover.go
 10 backend/app_proxy_virtual_group_health.go
 1 backend/app_runtime_events.go
-13 backend/app_shutdown.go
+14 backend/app_shutdown.go
 15 backend/app_snapshot_api.go
 14 backend/app_startup.go
 8 backend/app_update.go
