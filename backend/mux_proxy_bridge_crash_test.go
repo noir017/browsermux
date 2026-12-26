@@ -3,6 +3,7 @@ package backend
 import (
 	"os"
 	"sync/atomic"
+	"syscall"
 	"testing"
 
 	"ant-chrome/backend/internal/config"
@@ -10,7 +11,7 @@ import (
 	"ant-chrome/mux/proxytest"
 )
 
-// bridgeCrashEnv 是一套真实的“实例 → 连接器 → 本机假节点 → 网站”链路。mihomo 用假程序。
+// bridgeCrashEnv 是一套真实的“实例 → 连接器 → 本机假节点 → 网站”链路。mihomo 和 mieru 用假程序。
 type bridgeCrashEnv struct {
 	t         *testing.T
 	app       *App
@@ -31,6 +32,8 @@ func newBridgeCrashEnv(t *testing.T, engine string) *bridgeCrashEnv {
 	switch engine {
 	case profileProxyBridgeEngineXray, profileProxyBridgeEngineSingBox:
 		env.binary = proxytest.Kernel(t, engine)
+	case profileProxyBridgeEngineMieru:
+		env.binary = proxytest.FakeMieru(t)
 	default:
 		env.binary, env.connector = proxytest.FakeMihomo(t), config.BrowserConnectorMihomo
 	}
@@ -39,6 +42,9 @@ func newBridgeCrashEnv(t *testing.T, engine string) *bridgeCrashEnv {
 	} else {
 		upstream := proxytest.NewUpstream(t)
 		env.node, env.stopNode = upstream.URL(), upstream.Close
+		if engine == profileProxyBridgeEngineMieru {
+			env.node = proxytest.MieruNode(upstream)
+		}
 	}
 	app := newVirtualGroupIntegrationApp(t, map[string]string{"node": env.node})
 	env.app = app
@@ -60,6 +66,12 @@ func newBridgeCrashEnv(t *testing.T, engine string) *bridgeCrashEnv {
 		t.Cleanup(app.singboxMgr.StopAll)
 		env.pid = func(key string) int { return app.singboxMgr.Bridges[key].Pid }
 		env.reclaim = app.singboxMgr.ReclaimBridgeIfIdle
+	case profileProxyBridgeEngineMieru:
+		app.config.Browser.MieruBinaryPath = env.binary
+		app.mieruMgr = proxy.NewMieruManager(app.config, app.appRoot)
+		t.Cleanup(app.mieruMgr.Stop)
+		env.pid = func(key string) int { return app.mieruMgr.Bridges[key].Pid }
+		env.reclaim = app.mieruMgr.ReclaimBridgeIfIdle
 	default:
 		app.config.Browser.ClashBinaryPath = env.binary
 		app.clashMgr = proxy.NewClashManager(app.config, app.appRoot)
@@ -94,7 +106,7 @@ func (env *bridgeCrashEnv) online(profileID string) bool {
 }
 
 func forEachBridgeEngine(t *testing.T, test func(t *testing.T, env *bridgeCrashEnv)) {
-	for _, engine := range []string{profileProxyBridgeEngineXray, profileProxyBridgeEngineSingBox, profileProxyBridgeEngineMihomo} {
+	for _, engine := range []string{profileProxyBridgeEngineXray, profileProxyBridgeEngineSingBox, profileProxyBridgeEngineMihomo, profileProxyBridgeEngineMieru} {
 		t.Run(engine, func(t *testing.T) { test(t, newBridgeCrashEnv(t, engine)) })
 	}
 }
@@ -155,4 +167,36 @@ func TestMuxBridgeRecoversForAllInstances(t *testing.T) {
 		}
 		env.stop("B", key)
 	})
+}
+
+// 退出程序和恢复备份时，连接器都要停掉，停掉以后也不能直连。
+func TestMuxBridgesStopWithTheApp(t *testing.T) {
+	for name, stop := range map[string]func(*App) error{
+		"退出程序": func(app *App) error { app.stopRuntimeServices(); return nil },
+		"恢复备份": (*App).backupStopRuntimeForMaintenance,
+	} {
+		t.Run(name, func(t *testing.T) {
+			forEachBridgeEngine(t, func(t *testing.T, env *bridgeCrashEnv) {
+				key := env.start("A").Key
+				if !env.online("A") {
+					t.Fatal("停止前应当能访问")
+				}
+				process, err := os.FindProcess(env.pid(key))
+				if err != nil {
+					t.Fatal(err)
+				}
+				hits := env.origin.Hits()
+				if err := stop(env.app); err != nil {
+					t.Fatal(err)
+				}
+				proxytest.Eventually(t, "连接器进程退出", func() bool { return process.Signal(syscall.Signal(0)) != nil })
+				if env.online("A") || env.origin.Hits() != hits {
+					t.Fatal("连接器停了以后不应当还能访问")
+				}
+				if env.died.Load() != 0 {
+					t.Fatalf("主动停掉的不应当通知失效，实际 %d 次", env.died.Load())
+				}
+			})
+		})
+	}
 }

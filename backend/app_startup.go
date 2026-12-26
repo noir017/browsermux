@@ -273,6 +273,11 @@ func (a *App) startupInitBridgeHooks() {
 			a.handleProxyBridgeDied(profileProxyBridgeEngineSingBox, key, err)
 		}
 	}
+	if a.mieruMgr != nil {
+		a.mieruMgr.OnBridgeDied = func(key string, err error) {
+			a.handleProxyBridgeDied(profileProxyBridgeEngineMieru, key, err)
+		}
+	}
 	if a.clashMgr != nil {
 		a.clashMgr.OnNodeBridgeDied = func(key string, err error) {
 			a.handleProxyBridgeDied(profileProxyBridgeEngineMihomo, key, err)

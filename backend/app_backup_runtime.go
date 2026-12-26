@@ -128,6 +128,9 @@ func (a *App) backupStopRuntimeForMaintenance() error {
 	if a.singboxMgr != nil {
 		a.singboxMgr.StopBridges()
 	}
+	if a.mieruMgr != nil {
+		a.mieruMgr.StopBridges()
+	}
 	a.clearProfileProxyBridges()
 
 	if a.browserMgr != nil {
@@ -171,6 +174,9 @@ func (a *App) backupReloadAfterMutation() error {
 	}
 	if a.singboxMgr != nil {
 		a.singboxMgr.Config = a.config
+	}
+	if a.mieruMgr != nil {
+		a.mieruMgr.Config = a.config
 	}
 
 	if err := a.migrateToSQLite(); err != nil {

@@ -111,6 +111,7 @@ func (a *App) stopRuntimeServices() {
 		if a.singboxMgr != nil {
 			a.singboxMgr.StopAll()
 		}
+		a.mieruMgr.Stop()
 	})
 }
 

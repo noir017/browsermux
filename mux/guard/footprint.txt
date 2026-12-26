@@ -9,7 +9,7 @@
 1 backend/app_backup_import_tracker.go
 7 backend/app_backup_import_transaction.go
 1 backend/app_backup_local_history.go
-2 backend/app_backup_runtime.go
+8 backend/app_backup_runtime.go
 1 backend/app_backup_scheduler.go
 9 backend/app_bridge_refs.go
 11 backend/app_browser_config_api.go
@@ -48,9 +48,9 @@
 44 backend/app_proxy_virtual_group_failover.go
 10 backend/app_proxy_virtual_group_health.go
 1 backend/app_runtime_events.go
-14 backend/app_shutdown.go
+15 backend/app_shutdown.go
 15 backend/app_snapshot_api.go
-14 backend/app_startup.go
+19 backend/app_startup.go
 8 backend/app_update.go
 8 backend/app_utils.go
 10 backend/automation_retention.go
@@ -107,7 +107,7 @@
 9 backend/internal/proxy/diagnostics.go
 27 backend/internal/proxy/http_client.go
 3 backend/internal/proxy/iphealth.go
-10 backend/internal/proxy/mieru_bridge.go
+58 backend/internal/proxy/mieru_bridge.go
 82 backend/internal/proxy/mihomo_bridge.go
 11 backend/internal/proxy/page_probe.go
 7 backend/internal/proxy/parser_uri.go

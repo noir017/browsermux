@@ -47,6 +47,7 @@ type MieruBridge struct {
 	NodeKey    string
 	SocksPort  int
 	RpcPort    int
+	ConfigPath string
 	Cmd        *exec.Cmd
 	Pid        int
 	Running    bool
@@ -69,6 +70,8 @@ type MieruManager struct {
 	stopCh      chan struct{}
 	stopOnce    sync.Once
 
+	OnBridgeDied func(key string, err error) // 桥接进程意外退出且恢复不了时的回调
+
 	probeMu    sync.Mutex
 	probeCache map[string]mieruProbeCacheEntry
 }
@@ -90,17 +93,7 @@ func (m *MieruManager) Stop() {
 		return
 	}
 	m.stopOnce.Do(func() { close(m.stopCh) })
-	m.mu.Lock()
-	bridges := make([]*MieruBridge, 0, len(m.Bridges))
-	for _, bridge := range m.Bridges {
-		bridge.Stopping = true
-		bridges = append(bridges, bridge)
-	}
-	m.Bridges = make(map[string]*MieruBridge)
-	m.mu.Unlock()
-	for _, bridge := range bridges {
-		m.stopBridgeProcess(bridge)
-	}
+	m.StopBridges()
 }
 
 func (m *MieruManager) resolveBinary() (string, error) {
@@ -359,7 +352,9 @@ func (m *MieruManager) ensureBridgeContext(ctx context.Context, proxyConfig stri
 	unlockLaunch := m.lockLaunchForKey(key)
 	defer unlockLaunch()
 
-	if socksURL, reused := m.tryReuseBridge(key, pin); reused {
+	if socksURL, reused, err := m.reuseOrWaitBridge(ctx, key, pin); err != nil {
+		return "", "", err
+	} else if reused {
 		log.Info("复用 mieru 桥接", logger.F("key", shortBridgeKey(key)), logger.F("socks_url", socksURL))
 		return socksURL, key, nil
 	}
@@ -534,7 +529,11 @@ func (m *MieruManager) launchBridgeOnPort(ctx context.Context, log *logger.Logge
 	if err != nil {
 		return nil, fmt.Errorf("mieru 配置写入失败: %w", err)
 	}
+	return m.startBridge(ctx, log, key, binaryPath, cfgPath, socksPort, rpcPort, attempt)
+}
 
+// startBridge 按配置文件启动进程并等端口就绪，不登记。
+func (m *MieruManager) startBridge(ctx context.Context, log *logger.Logger, key string, binaryPath string, cfgPath string, socksPort int, rpcPort int, attempt int) (*MieruBridge, error) {
 	cmd := exec.Command(binaryPath, "run")
 	hideWindow(cmd)
 	cmd.Dir = filepath.Dir(cfgPath)
@@ -556,6 +555,7 @@ func (m *MieruManager) launchBridgeOnPort(ctx context.Context, log *logger.Logge
 		NodeKey:    key,
 		SocksPort:  socksPort,
 		RpcPort:    rpcPort,
+		ConfigPath: cfgPath,
 		Cmd:        cmd,
 		Pid:        cmd.Process.Pid,
 		Running:    true,
@@ -566,13 +566,13 @@ func (m *MieruManager) launchBridgeOnPort(ctx context.Context, log *logger.Logge
 	go bridge.startExitWatcher()
 	log.Info("mieru 内核进程已启动", logger.F("key", shortBridgeKey(key)), logger.F("pid", bridge.Pid), logger.F("socks_port", socksPort), logger.F("rpc_port", rpcPort))
 
-	if err := waitSocks5ReadyContext(ctx, "127.0.0.1", socksPort, mieruBridgeStartTTL); err != nil {
+	if err := bridge.waitReady(ctx); err != nil {
 		if stderrFile != nil {
 			stderrFile.Close()
 		}
 		bridge.Stopping = true
 		m.stopBridgeProcess(bridge)
-		return nil, fmt.Errorf("mieru socks5 端口 %d 启动超时: %w", socksPort, err)
+		return nil, fmt.Errorf("mieru socks5 端口 %d 未就绪: %w", socksPort, err)
 	}
 	if stderrFile != nil {
 		stderrFile.Close()
@@ -588,7 +588,6 @@ func (b *MieruBridge) startExitWatcher() {
 	b.exitMu.Lock()
 	b.ExitErr = err
 	b.exitMu.Unlock()
-	b.Running = false
 	b.exitOnce.Do(func() { close(b.ExitDone) })
 }
 
@@ -640,7 +639,10 @@ func (m *MieruManager) allocatePorts() (int, int, error) {
 func (m *MieruManager) tryReuseBridge(key string, pin bool) (string, bool) {
 	m.mu.Lock()
 	bridge, ok := m.Bridges[key]
-	if !ok || bridge == nil || !bridge.Running || bridge.Stopping {
+	if !ok || bridge == nil || !bridge.alive() {
+		if bridge == nil || bridge.RefCount <= 0 || bridge.Stopping {
+			delete(m.Bridges, key)
+		} // 还有实例在用时留给 watchBridge 在原端口恢复
 		m.mu.Unlock()
 		return "", false
 	}
@@ -657,7 +659,7 @@ func (m *MieruManager) registerBridge(key string, bridge *MieruBridge, pin bool)
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	existing, ok := m.Bridges[key]
-	if ok && existing != nil && existing.Running && !existing.Stopping {
+	if ok && existing != nil && existing.alive() {
 		if pin {
 			existing.RefCount++
 		}
@@ -683,18 +685,6 @@ func (m *MieruManager) discardBridge(key string, bridge *MieruBridge) {
 	m.mu.Unlock()
 	bridge.Stopping = true
 	m.stopBridgeProcess(bridge)
-}
-
-func (m *MieruManager) watchBridge(bridge *MieruBridge, key string) {
-	if bridge == nil {
-		return
-	}
-	<-bridge.ExitDone
-	m.mu.Lock()
-	if current, ok := m.Bridges[key]; ok && current == bridge {
-		delete(m.Bridges, key)
-	}
-	m.mu.Unlock()
 }
 
 func (m *MieruManager) stopBridgeProcess(bridge *MieruBridge) {
