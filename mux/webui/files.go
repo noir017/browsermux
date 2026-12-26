@@ -1,6 +1,7 @@
 package webui
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -117,15 +118,32 @@ func unusedPath(dir, name string) string {
 func (s *Server) handleUpload(w http.ResponseWriter, r *http.Request) {
 	p := s.pages.get(r.Header.Get(pageHeader))
 	dialogID := r.URL.Query().Get("dialog")
-	if p == nil || !p.waiting(dialogID) {
-		writeJSON(w, http.StatusConflict, map[string]any{"error": "这次选择已经结束，请重新操作"})
+	if p == nil || !p.keepWaiting(dialogID) {
+		writeJSON(w, http.StatusConflict, map[string]any{"error": errDialogEnded.Error()})
 		return
 	}
-	if err := s.receiveUpload(dialogID, r.URL.Query().Get("name"), r.Body); err != nil {
+	body := uploadBody{r.Body, func() bool { return p.keepWaiting(dialogID) }}
+	if err := s.receiveUpload(dialogID, r.URL.Query().Get("name"), body); err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"result": true})
+}
+
+var errDialogEnded = errors.New("这次选择已经结束，请重新操作")
+
+// uploadBody 每收到一段就让对话框重新计时。对话框已经结束时停止接收，不能白传完再说成功。
+type uploadBody struct {
+	io.Reader
+	keepWaiting func() bool
+}
+
+func (b uploadBody) Read(data []byte) (int, error) {
+	count, err := b.Reader.Read(data)
+	if !b.keepWaiting() {
+		return 0, errDialogEnded
+	}
+	return count, err
 }
 
 func (s *Server) receiveUpload(dialogID, name string, body io.Reader) error {
@@ -144,6 +162,7 @@ func (s *Server) receiveUpload(dialogID, name string, body io.Reader) error {
 	}
 	if err != nil {
 		_ = os.Remove(path)
+		_ = os.Remove(dir) // 同一次选择还有别的文件时删不掉，正好留着
 		return fmt.Errorf("上传中断: %w", err)
 	}
 	return nil

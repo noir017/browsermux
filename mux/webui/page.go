@@ -18,9 +18,11 @@ const (
 	sendQueue      = 512
 	pingInterval   = 25 * time.Second
 	readTimeout    = 70 * time.Second
-	dialogTimeout  = 15 * time.Minute
 	reconnectGrace = 20 * time.Second
 )
+
+// dialogTimeout 是对话框多久没有动静就取消。正在上传时一直重新计时。
+var dialogTimeout = 15 * time.Minute
 
 type event struct {
 	Seq  uint64 `json:"seq"`
@@ -45,6 +47,8 @@ type page struct {
 type pendingDialog struct {
 	dialog Dialog
 	reply  chan DialogResult
+	// active 收到一次，就重新开始计时。
+	active chan struct{}
 }
 
 type pageTable struct {
@@ -242,13 +246,13 @@ type DialogResult struct {
 var errPageGone = errors.New("网页已经关闭")
 
 func (p *page) ask(dialog Dialog) (DialogResult, error) {
-	reply := make(chan DialogResult, 1)
+	pending := pendingDialog{dialog, make(chan DialogResult, 1), make(chan struct{}, 1)}
 	p.mu.Lock()
 	if p.released {
 		p.mu.Unlock()
 		return DialogResult{}, errPageGone
 	}
-	p.dialogs[dialog.ID] = pendingDialog{dialog, reply}
+	p.dialogs[dialog.ID] = pending
 	// 发送失败说明正在重连，重连后会重新显示没处理完的对话框。
 	p.sendLocked(map[string]any{"type": "dialog", "dialog": dialog})
 	p.mu.Unlock()
@@ -257,13 +261,33 @@ func (p *page) ask(dialog Dialog) (DialogResult, error) {
 		delete(p.dialogs, dialog.ID)
 		p.mu.Unlock()
 	}()
-	select {
-	case result := <-reply:
-		return result, nil
-	case <-time.After(dialogTimeout):
-		p.send(map[string]any{"type": "dialog-closed", "id": dialog.ID})
-		return DialogResult{}, fmt.Errorf("等待选择超过 %d 分钟，已取消", int(dialogTimeout.Minutes()))
+	timer := time.NewTimer(dialogTimeout)
+	defer timer.Stop()
+	for {
+		select {
+		case result := <-pending.reply:
+			return result, nil
+		case <-pending.active:
+			timer.Reset(dialogTimeout)
+		case <-timer.C:
+			p.send(map[string]any{"type": "dialog-closed", "id": dialog.ID})
+			return DialogResult{}, fmt.Errorf("等待选择超过 %d 分钟，已取消", int(dialogTimeout.Minutes()))
+		}
 	}
+}
+
+// keepWaiting 让对话框重新计时，已经结束时返回 false。
+func (p *page) keepWaiting(id string) bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	pending, ok := p.dialogs[id]
+	if ok {
+		select {
+		case pending.active <- struct{}{}:
+		default:
+		}
+	}
+	return ok
 }
 
 func (p *page) answer(id string, result DialogResult) {
@@ -274,13 +298,6 @@ func (p *page) answer(id string, result DialogResult) {
 	if ok {
 		pending.reply <- result
 	}
-}
-
-func (p *page) waiting(id string) bool {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	_, ok := p.dialogs[id]
-	return ok
 }
 
 // upgrader 使用默认的来源检查：Origin 必须和访问地址一致。

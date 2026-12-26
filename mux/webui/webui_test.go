@@ -654,6 +654,67 @@ func TestDialogs(t *testing.T) {
 	}
 }
 
+// upload 往对话框上传，chunks 里每个元素是等多久再送下一块。返回状态码。
+func (c *client) upload(id string, chunks ...time.Duration) chan int {
+	reader, writer := io.Pipe()
+	go func() {
+		for _, wait := range chunks {
+			time.Sleep(wait)
+			if _, err := writer.Write([]byte("0123456789")); err != nil {
+				return
+			}
+		}
+		_ = writer.Close()
+	}()
+	done := make(chan int, 1)
+	go func() {
+		request, _ := http.NewRequest("POST", c.base+"/__mux/upload?dialog="+id+"&name=big.zip", reader)
+		request.Header.Set(pageHeader, c.page)
+		response, err := c.http.Do(request)
+		if err != nil {
+			done <- 0
+			return
+		}
+		_ = response.Body.Close()
+		done <- response.StatusCode
+	}()
+	return done
+}
+
+// 大文件要传很久，只要还在传就不能算超时；真的超时了，上传也要说没有成功。
+func TestUploadKeepsDialogWaiting(t *testing.T) {
+	timeout := dialogTimeout
+	dialogTimeout = 400 * time.Millisecond
+	t.Cleanup(func() { dialogTimeout = timeout })
+	server, _, c := ready(t)
+
+	call := c.rpcAsync("PickFile", "[]")
+	dialog := c.dialog()
+	id := dialog["id"].(string)
+	step := 150 * time.Millisecond
+	if status := <-c.upload(id, step, step, step, step, step, step); status != http.StatusOK {
+		t.Fatalf("传得慢但一直在传，返回 %d", status)
+	}
+	c.reply(dialog, true, "")
+	path, _ := (<-call)["result"].(string)
+	if data, _ := os.ReadFile(path); len(data) != 60 {
+		t.Errorf("收到 %q（%d 字节）", path, len(data))
+	}
+
+	call = c.rpcAsync("PickFile", "[]")
+	id = c.dialog()["id"].(string)
+	uploading := c.upload(id, 0, 1200*time.Millisecond, 0)
+	if got := <-call; got["error"] == nil {
+		t.Errorf("一直没有进展应当超时: %v", got)
+	}
+	if status := <-uploading; status == http.StatusOK {
+		t.Error("已经取消的上传不能返回成功")
+	}
+	if _, err := os.Stat(filepath.Join(server.options.UploadDir, id)); err == nil {
+		t.Error("没有人要的文件应当删掉")
+	}
+}
+
 // 用户直接关掉网页时，正在等待选择的后端函数必须结束，否则它持有的锁永远不会释放。
 func TestClosingPageCancelsDialog(t *testing.T) {
 	server, _, c := ready(t)
