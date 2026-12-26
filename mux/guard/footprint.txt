@@ -144,7 +144,7 @@
 7 frontend/src/modules/browser/pages/BrowserEditPage.tsx
 11 frontend/src/modules/browser/pages/BrowserListPage.tsx
 15 frontend/src/modules/browser/pages/CoreManagementPage.tsx
-7 frontend/src/modules/browser/pages/browserList/useBrowserListViewState.ts
+12 frontend/src/modules/browser/pages/browserList/useBrowserListViewState.ts
 3 frontend/src/modules/browser/pages/browserList/useBrowserProfileActions.ts
 5 frontend/src/modules/browser/pages/coreManagement.types.ts
 2 frontend/src/modules/browser/pages/coreManagement/CoreEditModal.tsx
@@ -160,5 +160,6 @@
 36 frontend/src/modules/settings/SettingsPage.tsx
 54 frontend/src/modules/settings/api.ts
 2 frontend/src/modules/settings/types.ts
+7 frontend/src/store/layoutStore.ts
 15 frontend/src/utils/wailsOperationLogger.ts
 16 main.go

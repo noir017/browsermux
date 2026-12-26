@@ -3,6 +3,7 @@ import type { BrowserCore, BrowserProfile } from '../../types'
 import { EMPTY_FILTERS, type InstanceFilters } from '../../components/InstanceFilterBar'
 import type { BrowserViewMode } from '../../components/BrowserListLayout'
 import { isProfileReady, nativeLabelOf, useNativeProfiles } from '../../../../mux/native'
+import { loadLayout, saveLayout } from '../../../../mux/smallScreen'
 
 export const resolveProfileStatus = (running: boolean, debugReady: boolean, starting: boolean, stopping: boolean, lastError = '') => {
   if (starting) {
@@ -25,7 +26,7 @@ export const resolveProfileStatus = (running: boolean, debugReady: boolean, star
 
 export function useBrowserListViewState() {
   const [viewMode, setViewMode] = useState<BrowserViewMode>(() => {
-    return (localStorage.getItem('browser:viewMode') as BrowserViewMode) || 'table'
+    return loadLayout('browser:viewMode', 'table', 'card') as BrowserViewMode
   })
   const [filters, setFilters] = useState<InstanceFilters>(() => {
     try {
@@ -47,7 +48,7 @@ export function useBrowserListViewState() {
   }, [filters])
 
   useEffect(() => {
-    localStorage.setItem('browser:viewMode', viewMode)
+    saveLayout('browser:viewMode', viewMode)
   }, [viewMode])
 
   useEffect(() => {

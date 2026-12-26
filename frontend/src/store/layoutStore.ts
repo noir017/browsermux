@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import { loadLayout, saveLayout } from '../mux/smallScreen'
 
 interface LayoutState {
   sidebarCollapsed: boolean
@@ -9,10 +10,14 @@ interface LayoutState {
 }
 
 export const useLayoutStore = create<LayoutState>((set) => ({
-  sidebarCollapsed: false,
+  sidebarCollapsed: loadLayout('layout:sidebarCollapsed', 'false', 'true') === 'true',
   appUpdateAvailable: false,
   toggleSidebar: () => set((state) => ({ sidebarCollapsed: !state.sidebarCollapsed })),
   setSidebarCollapsed: (collapsed) => set({ sidebarCollapsed: collapsed }),
   setAppUpdateAvailable: (available) => set({ appUpdateAvailable: available })
 }))
+
+useLayoutStore.subscribe((state, previous) => {
+  if (state.sidebarCollapsed !== previous.sidebarCollapsed) saveLayout('layout:sidebarCollapsed', String(state.sidebarCollapsed))
+})
 
