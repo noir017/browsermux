@@ -460,6 +460,8 @@ export function OpenUserDataDir(arg1:string):Promise<void>;
 
 export function OpenUserDataRoot():Promise<void>;
 
+export function PendingQuestion():Promise<backend.Question>;
+
 export function ProfileDataDirMove(arg1:string,arg2:string):Promise<void>;
 
 export function ProfileDataDirPlan(arg1:string,arg2:string):Promise<backend.DataDirPlan>;

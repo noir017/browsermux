@@ -1999,6 +1999,24 @@ export namespace backend {
 	        this.degraded = source["degraded"];
 	    }
 	}
+	export class Question {
+	    id: string;
+	    title: string;
+	    content: string[];
+	    confirmText: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new Question(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.title = source["title"];
+	        this.content = source["content"];
+	        this.confirmText = source["confirmText"];
+	    }
+	}
 	export class SnapshotInfo {
 	    snapshotId: string;
 	    profileId: string;

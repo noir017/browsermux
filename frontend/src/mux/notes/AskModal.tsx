@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { ConfirmModal } from '../../shared/components'
-import { getBindings } from '../../modules/browser/api/runtime'
+import { AnswerQuestion, PendingQuestion } from '../../wailsjs/go/main/App'
 import { EventsOn } from '../../wailsjs/runtime/runtime'
 
 interface Question {
@@ -16,27 +16,34 @@ export function AskModal() {
   const [open, setOpen] = useState(false)
   const pending = useRef('')
 
+  const show = (next: Question) => {
+    pending.current = next.id
+    setQuestion(next)
+    setOpen(true)
+  }
+  // 弹窗后刷新网页，新页面收不到之前的事件；同时有几个问题时，答完一个也要接着问下一个。
+  const showPending = () => {
+    PendingQuestion().then(next => { if (next.id && !pending.current) show(next) }).catch(() => undefined)
+  }
+
   const answer = async (confirmed: boolean) => {
     const id = pending.current
     pending.current = ''
     setOpen(false)
-    if (!id) return
-    const bindings: any = await getBindings()
-    await bindings?.AnswerQuestion?.(id, confirmed)?.catch?.(() => undefined)
+    if (id) await AnswerQuestion(id, confirmed).catch(() => undefined)
   }
 
   useEffect(() => {
     try {
-      const offAsk = EventsOn('mux:confirm', (next: Question) => {
-        pending.current = next.id
-        setQuestion(next)
-        setOpen(true)
-      })
+      const offAsk = EventsOn('mux:confirm', (next: Question) => { if (!pending.current) show(next) })
       const offDone = EventsOn('mux:confirm:done', (id: string) => {
-        if (pending.current !== id) return
-        pending.current = ''
-        setOpen(false)
+        if (pending.current === id) {
+          pending.current = ''
+          setOpen(false)
+        }
+        showPending()
       })
+      showPending()
       return () => {
         offAsk?.()
         offDone?.()

@@ -902,6 +902,10 @@ export function OpenUserDataRoot() {
   return window['go']['main']['App']['OpenUserDataRoot']();
 }
 
+export function PendingQuestion() {
+  return window['go']['main']['App']['PendingQuestion']();
+}
+
 export function ProfileDataDirMove(arg1, arg2) {
   return window['go']['main']['App']['ProfileDataDirMove'](arg1, arg2);
 }

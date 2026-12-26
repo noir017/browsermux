@@ -32,7 +32,7 @@ type muxState struct {
 	// switchSuggestions 是等用户决定的“切换并重启”，按实例编号存事件内容。
 	switchSuggestions sync.Map
 
-	// questions 是等界面回答的提问，按编号存 chan bool。
+	// questions 是等界面回答的提问，按编号存 Question。
 	questions sync.Map
 	network   probeNetwork
 
