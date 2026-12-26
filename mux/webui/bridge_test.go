@@ -17,7 +17,7 @@ func TestBridgeScript(t *testing.T) {
 	if number, _ := strconv.Atoi(major); number < 20 {
 		t.Skipf("Node 太旧: %s", version)
 	}
-	if output, err := exec.Command("node", "--test", "bridge.test.cjs").CombinedOutput(); err != nil {
+	if output, err := exec.Command("node", "--test", "bridge.test.cjs", "frontend.test.cjs").CombinedOutput(); err != nil {
 		t.Errorf("%v\n%s", err, output)
 	}
 }

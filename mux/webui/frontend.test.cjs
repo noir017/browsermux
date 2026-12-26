@@ -1,0 +1,30 @@
+// 前端里和网页版有关的几个小模块。由 bridge_test.go 运行。
+const test = require('node:test');
+const assert = require('node:assert');
+
+const skip = process.features.typescript ? false : '这个版本的 Node 不能直接读 TypeScript';
+
+test('后端的错误文字能从 message 里读到，当字符串用也还是原文', { skip }, async () => {
+  const reason = 'exec: "xdg-open": executable file not found';
+  const logged = [];
+  globalThis.window = { go: { main: { App: {
+    Open: async () => { throw reason; },
+    Broken: async () => { throw new TypeError('坏了'); },
+    Works: async () => 1,
+    FrontendOperationLog: async (...args) => { logged.push(args); throw '记不下来'; },
+  } } } };
+  require('../../frontend/src/utils/wailsOperationLogger.ts').installWailsOperationLogger();
+  const { Open, Broken, Works } = window.go.main.App;
+
+  const error = await Open().catch(caught => caught);
+  // 页面里的几种写法都要显示原因。
+  assert.strictEqual(error?.message || '打开目录失败', reason);
+  assert.strictEqual(typeof error === 'string' ? error : error?.message || '打开目录失败', reason);
+  assert.strictEqual(String(error), reason);
+  assert.strictEqual(`${error}`, reason);
+  assert.ok(error instanceof Error);
+
+  assert.ok(await Broken().catch(caught => caught) instanceof TypeError, '本来就是 Error 的不动');
+  assert.strictEqual(await Works(), 1);
+  assert.deepStrictEqual(logged.filter(entry => !entry[2]).map(entry => entry[4]), [reason, '坏了']);
+});

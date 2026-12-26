@@ -3,6 +3,17 @@ const SKIP_METHODS = new Set(['GetAppLogs', 'FrontendOperationLog'])
 
 let installed = false
 
+// 后端报错传过来是一个字符串，页面大多只读 error.message，原因就丢了。
+class BackendError extends Error {
+  toString() {
+    return this.message
+  }
+}
+
+function readable(error: unknown) {
+  return typeof error === 'string' ? new BackendError(error) : error
+}
+
 function stringifyError(error: unknown) {
   if (error instanceof Error) return error.message || String(error)
   if (typeof error === 'string') return error
@@ -59,7 +70,7 @@ export function installWailsOperationLogger() {
             if (shouldLogFailure(method)) {
               recordOperation('error', method, false, performance.now() - startedAt, stringifyError(error))
             }
-            throw error
+            throw readable(error)
           })
         }
         const level = successLogLevel(method)
